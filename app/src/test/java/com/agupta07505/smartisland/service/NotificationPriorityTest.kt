@@ -203,6 +203,16 @@ class NotificationPriorityTest {
     }
 
     @Test
+    fun testTimerAndStopwatchAreIslandOnlyOnViliFork() {
+        // vili fork: stock timer chip/HUN duplicates are suppressed; the island
+        // card carries the same actions and ticks from the captured deadline.
+        val service = SmartIslandNotificationListenerService()
+        val notification = mockk<Notification>()
+        assertTrue(service.shouldBeIslandOnly(notification, IslandMode.Timer))
+        assertTrue(service.shouldBeIslandOnly(notification, IslandMode.Stopwatch))
+    }
+
+    @Test
     fun testDndOffAllowsNotifications() {
         val service = SmartIslandNotificationListenerService()
         val sbn = mockk<StatusBarNotification>()

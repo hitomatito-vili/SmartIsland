@@ -1970,11 +1970,16 @@ class SmartIslandNotificationListenerService : Hilt_SmartIslandNotificationListe
         if (mode == IslandMode.IncomingCall) {
             if (!isIncomingCall(notification)) return false
         }
-        if (mode == IslandMode.Music || mode == IslandMode.Navigation || mode == IslandMode.Timer || mode == IslandMode.Stopwatch ||
+        if (mode == IslandMode.Music || mode == IslandMode.Navigation ||
             mode == IslandMode.ScreenRecording || mode == IslandMode.AudioRecording
         ) {
-            return false // Media, Navigation, Timer, Stopwatch and recorder notifications must NOT be cancelled from system shade (their buttons live there)
+            return false // Media, Navigation and recorder notifications must NOT be cancelled from system shade (their buttons live there)
         }
+        // vili fork: Timer/Stopwatch ARE island-only (unlike upstream). Their cards
+        // carry the same actions (pause/resume, +1 min, laps) from the notification,
+        // and the countdown ticks locally from the deadline captured at post time,
+        // so cancelling the system copy only removes the duplicate stock chip and
+        // expiry heads-up instead of duplicating the timer in the status bar.
         return true
     }
 
