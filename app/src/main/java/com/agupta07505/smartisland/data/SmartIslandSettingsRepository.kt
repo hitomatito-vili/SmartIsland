@@ -287,6 +287,10 @@ class SmartIslandSettingsRepository(private val context: Context) {
         val prefs = runCatching { context.smartIslandDataStore.data.first() }.getOrNull() ?: return
         if (prefs[Keys.ViliSeeded] == true) return
         val games = withContext(Dispatchers.IO) { gamePackages() }
+        val hasSecureWrite = withContext(Dispatchers.IO) {
+            context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) ==
+                PackageManager.PERMISSION_GRANTED
+        }
         val selfEnabled = withContext(Dispatchers.IO) { trySelfEnableAsSystemApp() }
         editSafely {
             if (it[Keys.ViliSeeded] == true) return@editSafely
@@ -298,7 +302,10 @@ class SmartIslandSettingsRepository(private val context: Context) {
                     (it[Keys.IslandExemptAppsStatic] ?: emptySet()) - games
             }
             if (selfEnabled) it[Keys.Enabled] = true
-            it[Keys.ViliSeeded] = true
+            // One-shot only when there is nothing left to enable: on a privileged
+            // install whose verification failed (e.g. the system stripped the
+            // listener), retry on the next settings collection instead of giving up.
+            it[Keys.ViliSeeded] = !hasSecureWrite || selfEnabled
         }
     }
 

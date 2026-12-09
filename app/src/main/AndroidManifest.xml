@@ -32,6 +32,12 @@
     <uses-permission
         android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
+    <!-- Requested so the ROM allowlist can grant the binding permissions of our own
+         services; without the grant the system strips the notification listener
+         from enabled_notification_listeners right after first-run seeding writes it
+         (GameSpace declares the listener one the same way). -->
+    <uses-permission android:name="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" />
+    <uses-permission android:name="android.permission.BIND_ACCESSIBILITY_SERVICE" />
     <!-- vili fork: granted by the ROM allowlist for a privileged install; lets the
          face-unlock log watcher read the system log without Shizuku (SystemLogcat). -->
     <uses-permission
