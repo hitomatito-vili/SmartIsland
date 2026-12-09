@@ -25,6 +25,12 @@
     <uses-permission
         android:name="android.permission.RECEIVE_SENSITIVE_NOTIFICATIONS"
         tools:ignore="ProtectedPermissions" />
+    <!-- vili-only fork: only ever granted when the ROM installs this app as a privileged
+         system app with an allowlist entry. Lets first-run seeding enable our own
+         accessibility service and notification listener (see SmartIslandSettingsRepository). -->
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Brightness slider on the Utilities page: writing the screen brightness needs this special permission (granted in system settings). -->

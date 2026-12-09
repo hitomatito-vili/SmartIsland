@@ -17,12 +17,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 data class SmartIslandSettings(
+    // vili-only fork (Hitomatito): defaults below are the Xiaomi 11T Pro profile --
+    // centred 54x110px cutout (19.6x40dp @ 2.75), 40dp portrait / 30dp landscape status bar.
     val enabled: Boolean = false,
     val width: Float = 112f,
-    val height: Float = 34f,
+    val height: Float = 40f,
     val xOffset: Float = 0f,
-    val yOffset: Float = 12f,
-    val cornerRadius: Float = 22f,
+    val yOffset: Float = 0f,
+    val cornerRadius: Float = 20f,
     val opacity: Float = 1f,
     val pillColor: Long = 0xFF000000L,
     val batteryColor: Long = 0xFF10B981L,
@@ -136,13 +138,13 @@ data class SmartIslandSettings(
     val fontMixMedium: String = "",
     val enableNotchMode: Boolean = false,
     /** Manual camera cutout area, for phones where the hardware detection fails. Used by the expanded island's close target. */
-    val cameraCutoutManual: Boolean = false,
+    val cameraCutoutManual: Boolean = true,
     /** Manual cutout centre, dp from the screen centre. */
     val cameraCutoutX: Float = 0f,
     /** Manual cutout top edge, dp from the top of the screen. */
-    val cameraCutoutY: Float = 12f,
-    val cameraCutoutWidth: Float = 40f,
-    val cameraCutoutHeight: Float = 24f,
+    val cameraCutoutY: Float = 0f,
+    val cameraCutoutWidth: Float = 19.6f,
+    val cameraCutoutHeight: Float = 40f,
     val enableSwipeActions: Boolean = true,
     val swipeUpAction: String = "DismissCurrent",
     val swipeHoldUpAction: String = "DismissAll",
@@ -180,10 +182,10 @@ data class SmartIslandSettings(
     // Legacy: kept so old backups still load.
     val landscapeShape: String = LANDSCAPE_SHAPE_PILL,
     val landscapeWidth: Float = 112f,
-    val landscapeHeight: Float = 34f,
+    val landscapeHeight: Float = 30f,
     val landscapeXOffset: Float = 0f,
-    val landscapeYOffset: Float = 12f,
-    val landscapeCornerRadius: Float = 22f,
+    val landscapeYOffset: Float = 0f,
+    val landscapeCornerRadius: Float = 15f,
     val landscapeOpacity: Float = 1f,
     val landscapeCircleSize: Float = 26f,
     /** Landscape idle circle (camera cutout circle) opacity. 0 = invisible (it still takes taps); starts at 0. */

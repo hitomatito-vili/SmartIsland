@@ -7,7 +7,11 @@
 
 package com.agupta07505.smartisland.data
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.provider.Settings
 import android.util.Log
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -22,6 +26,8 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -29,6 +35,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import com.agupta07505.smartisland.util.AnimationSpeed
 import com.agupta07505.smartisland.util.MergeStyle
+import com.agupta07505.smartisland.util.ShizukuManager
+import com.agupta07505.smartisland.util.runCatchingLogged
 
 private val Context.smartIslandDataStore by preferencesDataStore(
     name = "smart_island_settings",
@@ -254,6 +262,8 @@ class SmartIslandSettingsRepository(private val context: Context) {
         val HideOnLockScreenPackages = stringSetPreferencesKey("hide_on_lock_screen_packages")
         /** Set once the landscape shape was moved to the top-middle pill. */
         val LandscapePillMigrated = booleanPreferencesKey("landscape_pill_migrated_l2")
+        /** vili-only fork: set once the first-run seeding (games exempt + system self-enable) ran. */
+        val ViliSeeded = booleanPreferencesKey("vili_seeded_v1")
     }
 
     private suspend fun migrateLandscapeShapeOnce() {
@@ -266,8 +276,88 @@ class SmartIslandSettingsRepository(private val context: Context) {
         }
     }
 
+    /**
+     * vili-only fork first run: seed game apps into the island exemption lists, and -- only
+     * when the ROM granted WRITE_SECURE_SETTINGS (priv-app install) -- enable our own
+     * accessibility service and notification listener directly, then turn the island on.
+     * As a normally installed app the permission is never granted, this stays silent and
+     * the usual manual permission flow applies. Runs at most once (ViliSeeded).
+     */
+    private suspend fun seedViliDefaultsOnce() {
+        val prefs = runCatching { context.smartIslandDataStore.data.first() }.getOrNull() ?: return
+        if (prefs[Keys.ViliSeeded] == true) return
+        val games = withContext(Dispatchers.IO) { gamePackages() }
+        val selfEnabled = withContext(Dispatchers.IO) { trySelfEnableAsSystemApp() }
+        editSafely {
+            if (it[Keys.ViliSeeded] == true) return@editSafely
+            if (games.isNotEmpty()) {
+                it[Keys.IslandExemptApps] = (it[Keys.IslandExemptApps] ?: emptySet()) + games
+                it[Keys.IslandExemptAppsLandscape] =
+                    (it[Keys.IslandExemptAppsLandscape] ?: emptySet()) + games
+                it[Keys.IslandExemptAppsStatic] =
+                    (it[Keys.IslandExemptAppsStatic] ?: emptySet()) - games
+            }
+            if (selfEnabled) it[Keys.Enabled] = true
+            it[Keys.ViliSeeded] = true
+        }
+    }
+
+    private fun gamePackages(): Set<String> {
+        val pm = context.packageManager
+        return runCatchingLogged(TAG, "vili seeding: could not list game apps") {
+            AppShortcutProvider.installedApps(context)
+                .mapNotNull { app ->
+                    val info = runCatching { pm.getApplicationInfo(app.packageName, 0) }.getOrNull()
+                    if (info?.category == ApplicationInfo.CATEGORY_GAME) app.packageName else null
+                }
+                .filter { it.length <= MAX_PACKAGE_NAME_LENGTH }
+                .toSet()
+        } ?: emptySet()
+    }
+
+    /**
+     * Enables our own accessibility service and notification listener through secure
+     * settings, mirroring the Shizuku setup commands without needing Shizuku. True only
+     * when both components read back as enabled afterwards.
+     */
+    private fun trySelfEnableAsSystemApp(): Boolean {
+        if (context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
+        val pkg = context.packageName
+        val accessibilityComponent =
+            "$pkg/com.agupta07505.smartisland.service.SmartIslandOverlayService"
+        val listenerComponent =
+            "$pkg/com.agupta07505.smartisland.service.SmartIslandNotificationListenerService"
+        val resolver = context.contentResolver
+        val written = runCatchingLogged(TAG, "vili seeding: secure-settings self-enable failed") {
+            Settings.Secure.putString(
+                resolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                ShizukuManager.getMergedAccessibilityServices(context, accessibilityComponent),
+            )
+            Settings.Secure.putInt(resolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+            Settings.Secure.putString(
+                resolver,
+                "enabled_notification_listeners",
+                ShizukuManager.getMergedNotificationListeners(context, listenerComponent),
+            )
+            true
+        } ?: false
+        if (!written) return false
+        val accessibilityOn = Settings.Secure.getString(
+            resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+        ).orEmpty().contains("SmartIslandOverlayService")
+        val listenerOn = Settings.Secure.getString(
+            resolver, "enabled_notification_listeners",
+        ).orEmpty().contains("SmartIslandNotificationListenerService")
+        return accessibilityOn && listenerOn
+    }
+
     val settings: Flow<SmartIslandSettings> = context.smartIslandDataStore.data
-        .onStart { migrateLandscapeShapeOnce() }
+        .onStart { migrateLandscapeShapeOnce(); seedViliDefaultsOnce() }
         .catch { error ->
             if (error is IOException) {
                 Log.e(TAG, "Unable to read settings; using safe defaults", error)
