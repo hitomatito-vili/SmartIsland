@@ -37,7 +37,10 @@ android {
 
     buildFeatures {
         compose = true
-        buildConfig = true
+        // vili fork: BuildConfig is hand-written in src (see BuildConfig.java) because
+        // the Soong ROM build does not generate one. Keep generation off to avoid a
+        // duplicate class in the Gradle build.
+        buildConfig = false
     }
 
     signingConfigs {
