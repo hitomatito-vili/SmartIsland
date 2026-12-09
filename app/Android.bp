@@ -1,0 +1,53 @@
+// Smart Island (2026)
+// © Animesh Gupta — github.com/agupta07505
+// Licensed under the GNU GPL v3 License
+// Do not remove or alter this notice. - Per GPL-3.0 Section 4 & Section 5
+//
+// vili-only fork (Hitomatito): native Soong build for the DerpFest ROM, so the
+// app assembles with the rest of the system (`m SmartIsland`) from the platform
+// prebuilt AndroidX/Compose/Hilt modules instead of a separate Gradle build.
+// The Gradle build (../build.gradle.kts) remains for upstream development.
+
+android_app {
+    name: "SmartIsland",
+    srcs: ["src/main/java/**/*.kt"],
+    resource_dirs: ["src/main/res"],
+    manifest: "src/main/AndroidManifest.xml",
+    platform_apis: true,
+    certificate: "platform",
+    privileged: true,
+    system_ext_specific: true,
+    min_sdk_version: "26",
+    kotlincflags: ["-Xjvm-default=all"],
+    plugins: ["dagger2-compiler"],
+    static_libs: [
+        "androidx.activity_activity-compose",
+        "androidx.compose.animation_animation",
+        "androidx.compose.foundation_foundation",
+        "androidx.compose.foundation_foundation-layout",
+        "androidx.compose.material_material-icons-extended",
+        "androidx.compose.material3_material3",
+        "androidx.compose.runtime_runtime",
+        "androidx.compose.runtime_runtime-saveable",
+        "androidx.compose.ui_ui",
+        "androidx.compose.ui_ui-tooling-preview",
+        "androidx.core_core-ktx",
+        "androidx.datastore_datastore-preferences",
+        "androidx.lifecycle_lifecycle-runtime-compose",
+        "androidx.lifecycle_lifecycle-runtime-ktx",
+        "androidx.lifecycle_lifecycle-service",
+        "androidx.lifecycle_lifecycle-viewmodel-compose",
+        "androidx.profileinstaller_profileinstaller",
+        "hilt_android",
+        "kotlin-stdlib",
+        "kotlinx-coroutines-android",
+        "smartisland-hiddenapibypass",
+        "smartisland-shizuku-api",
+        "smartisland-shizuku-provider",
+    ],
+    // Installed by device/xiaomi/vili/smartisland (privapp allowlist + sysconfig).
+    required: [
+        "privapp-permissions-com.agupta07505.smartisland",
+        "sysconfig_smartisland",
+    ],
+}

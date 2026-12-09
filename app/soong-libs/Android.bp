@@ -1,0 +1,40 @@
+// Vendored third-party artifacts that do not exist in the AOSP tree.
+// Provenance and checksums: see README.md in this directory.
+// Versions match build.gradle.kts of the Gradle build (kept for upstream parity).
+
+android_library_import {
+    name: "smartisland-shizuku-api",
+    aars: ["shizuku-api-13.1.5.aar"],
+    sdk_version: "36",
+    min_sdk_version: "26",
+    apex_available: [
+        "//apex_available:platform",
+        "//apex_available:anyapex",
+    ],
+    visibility: ["//visibility:public"],
+}
+
+android_library_import {
+    name: "smartisland-shizuku-provider",
+    aars: ["shizuku-provider-13.1.5.aar"],
+    sdk_version: "36",
+    min_sdk_version: "26",
+    apex_available: [
+        "//apex_available:platform",
+        "//apex_available:anyapex",
+    ],
+    static_libs: ["smartisland-shizuku-api"],
+    visibility: ["//visibility:public"],
+}
+
+android_library_import {
+    name: "smartisland-hiddenapibypass",
+    aars: ["hiddenapibypass-6.1.aar"],
+    sdk_version: "36",
+    min_sdk_version: "26",
+    apex_available: [
+        "//apex_available:platform",
+        "//apex_available:anyapex",
+    ],
+    visibility: ["//visibility:public"],
+}
