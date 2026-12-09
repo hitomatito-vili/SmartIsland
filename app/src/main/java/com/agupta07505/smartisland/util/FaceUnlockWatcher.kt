@@ -7,6 +7,7 @@
 
 package com.agupta07505.smartisland.util
 
+import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -17,6 +18,7 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 
 class FaceUnlockWatcher(
+    private val context: Context,
     private val scope: CoroutineScope,
     private val onUnlock: (UnlockType, String) -> Unit = { _, _ -> },
     private val onBouncer: (String) -> Unit = {},
@@ -40,7 +42,7 @@ class FaceUnlockWatcher(
             while (isActive) {
                 val started = System.currentTimeMillis()
                 var lines = 0
-                val p = ShizukuManager.openShellStream(command(filtered))
+                val p = SystemLogcat.openStream(context, command(filtered))
                 if (p == null) {
                     delay(RETRY_MAX_MS)
                     continue

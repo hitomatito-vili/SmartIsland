@@ -40,7 +40,7 @@ import com.agupta07505.smartisland.ui.glass.Card
 import com.agupta07505.smartisland.util.FaceUnlockLog
 import com.agupta07505.smartisland.util.FaceUnlockLogEvent
 import com.agupta07505.smartisland.util.FaceUnlockMode
-import com.agupta07505.smartisland.util.ShizukuManager
+import com.agupta07505.smartisland.util.SystemLogcat
 import com.agupta07505.smartisland.util.UnlockType
 import com.agupta07505.smartisland.util.UnlockTypeTracker
 import kotlinx.coroutines.Dispatchers
@@ -90,8 +90,8 @@ fun FaceUnlockSection(
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = "What plays the tick after the scan. \"Face unlock only\" reads the system log through Shizuku and needs the " +
-                    "phone's face-unlock success line plus the unlock itself. Without Shizuku only \"Any unlock\" works.",
+                text = "What plays the tick after the scan. \"Face unlock only\" reads the system log (through Shizuku, or directly when the ROM granted the system-log permission) and needs the " +
+                    "phone's face-unlock success line plus the unlock itself. Without log access only \"Any unlock\" works.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -99,7 +99,7 @@ fun FaceUnlockSection(
                 text = lastUnlock?.let {
                     "Last unlock seen in the log: ${it.type.label}, " +
                         java.text.DateFormat.getTimeInstance().format(java.util.Date(it.atMillis))
-                } ?: "Last unlock seen in the log: none yet (needs Shizuku and the Face ID event on).",
+                } ?: "Last unlock seen in the log: none yet (needs Shizuku or the system-log permission, and the Face ID event on).",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -132,13 +132,14 @@ fun FaceUnlockSection(
                     Button(
                         enabled = !busy,
                         onClick = {
-                            if (!ShizukuManager.hasPermission()) {
-                                status = "Shizuku is not running or not allowed for Smart Island."
+                            if (!SystemLogcat.available(context)) {
+                                status = "Shizuku is not running or not allowed, and the system-log permission is not granted."
                                 return@Button
                             }
                             busy = true
                             scope.launch {
-                                val result = ShizukuManager.runShellForOutput(
+                                val result = SystemLogcat.runForOutput(
+                                    context,
                                     "log -t ${FaceUnlockLog.CAPTURE_TAG} ${FaceUnlockLog.CAPTURE_MARKER_TEXT}"
                                 )
                                 busy = false
@@ -158,7 +159,7 @@ fun FaceUnlockSection(
                         onClick = {
                             busy = true
                             scope.launch {
-                                val result = ShizukuManager.runShellForOutput("logcat -d -v threadtime -b main,system -t 30000")
+                                val result = SystemLogcat.runForOutput(context, "logcat -d -v threadtime -b main,system -t 30000")
                                 busy = false
                                 capturing = false
                                 val dump = result.getOrNull()

@@ -233,9 +233,12 @@ class SmartIslandOverlayService : AccessibilityService() {
         val on = effective.enabled &&
             effective.isEventEnabled(com.agupta07505.smartisland.model.IslandEvent.FACE_UNLOCK.id)
         val shizuku = com.agupta07505.smartisland.util.ShizukuManager.hasPermission()
-        val logAvailable = on && shizuku
-        // app scans show up only in the system log, so they need Shizuku
-        val appOn = effective.enabled && effective.appFaceIdEnabled && shizuku
+        // The system log is readable via Shizuku, or directly when the ROM granted
+        // READ_LOGS to this privileged install (vili fork, see SystemLogcat).
+        val logReadable = shizuku || com.agupta07505.smartisland.util.SystemLogcat.hasReadLogs(this)
+        val logAvailable = on && logReadable
+        // app scans show up only in the system log, so they need log access
+        val appOn = effective.enabled && effective.appFaceIdEnabled && logReadable
         faceUnlockCoordinator.configure(
             enabled = on,
             mode = com.agupta07505.smartisland.util.FaceUnlockMode.fromId(effective.faceUnlockMode),
@@ -839,6 +842,7 @@ class SmartIslandOverlayService : AccessibilityService() {
         ).also { it.start() }
 
         faceUnlockWatcher = com.agupta07505.smartisland.util.FaceUnlockWatcher(
+            this,
             serviceScope,
             onUnlock = { type, _ ->
                 serviceScope.launch {
