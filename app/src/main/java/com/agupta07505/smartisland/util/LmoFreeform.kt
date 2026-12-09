@@ -50,15 +50,18 @@ object LmoFreeform {
         }
     }
 
-    private val DISPLAY_NAME = Regex("""^lmo-freeform:([\w.]+),""")
+    internal val DISPLAY_NAME = Regex("""^lmo-freeform:([\w.]+),""")
+
+    /** Package a local display name belongs to (`lmo-freeform:<pkg>,...`), or null. */
+    internal fun localDisplayPackage(displayName: String): String? =
+        DISPLAY_NAME.find(displayName)?.groupValues?.get(1)
 
     /** Ids of LMO's per-window virtual displays created for [packageName]. */
     fun localDisplayIds(context: Context, packageName: String): Set<Int> {
         val dm = context.getSystemService(DisplayManager::class.java) ?: return emptySet()
         return runCatching {
             dm.displays.mapNotNull { display ->
-                val pkg = DISPLAY_NAME.find(display.name)?.groupValues?.get(1)
-                if (pkg == packageName) display.displayId else null
+                if (localDisplayPackage(display.name) == packageName) display.displayId else null
             }.toSet()
         }.getOrDefault(emptySet())
     }

@@ -36,7 +36,7 @@ object SystemLogcat {
     /** True when log lines can be read somehow: READ_LOGS grant or Shizuku shell. */
     fun available(context: Context): Boolean = hasReadLogs(context) || ShizukuManager.hasPermission()
 
-    private fun localCommand(command: String, readLogs: Boolean): List<String>? = when {
+    internal fun localCommand(command: String, readLogs: Boolean): List<String>? = when {
         command.startsWith("logcat ") || command == "logcat" ->
             if (readLogs) listOf("sh", "-c", command) else null
         command.startsWith("log ") -> listOf("sh", "-c", command)
