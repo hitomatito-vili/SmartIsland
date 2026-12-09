@@ -29,6 +29,8 @@ class SmartIslandSettingsTest {
         assertEquals(true, settings.hideFromNotificationShade)
         assertEquals(true, settings.autoExpandOnNotification)
         assertEquals(true, settings.autoExpandOnLockScreen)
+        assertEquals(true, settings.hideWhenIdle)
+        assertEquals(true, settings.autoHidePill)
         assertEquals(true, settings.enableShadow)
         assertEquals(14f, settings.shadowElevation)
         assertEquals(true, settings.enableMusicArtworkBackground)
