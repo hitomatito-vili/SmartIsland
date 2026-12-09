@@ -37,7 +37,7 @@ import kotlinx.coroutines.flow.first
  * activity in its own task that holds only the dialog, so choosing never brings the app's settings screen up.
  */
 @AndroidEntryPoint(ComponentActivity::class)
-class PickerActivity : ComponentActivity() {
+class PickerActivity : Hilt_PickerActivity() {
     @Inject lateinit var settingsRepository: SmartIslandSettingsRepository
 
     private var kind by mutableStateOf<String?>(null)

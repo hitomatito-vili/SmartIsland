@@ -25,7 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 @AndroidEntryPoint(ComponentActivity::class)
-class MainActivity : ComponentActivity() {
+class MainActivity : Hilt_MainActivity() {
     @Inject lateinit var settingsRepository: SmartIslandSettingsRepository
     @Inject lateinit var notificationRepository: INotificationRepository
 

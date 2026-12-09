@@ -68,7 +68,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 
 @AndroidEntryPoint(AccessibilityService::class)
-class SmartIslandOverlayService : AccessibilityService() {
+class SmartIslandOverlayService : Hilt_SmartIslandOverlayService() {
     private lateinit var windowManager: WindowManager
     @Inject lateinit var repository: SmartIslandSettingsRepository
     @Inject lateinit var notificationRepository: INotificationRepository

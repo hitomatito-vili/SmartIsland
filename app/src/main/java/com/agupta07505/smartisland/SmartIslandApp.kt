@@ -12,7 +12,7 @@ import android.os.Build
 import dagger.hilt.android.HiltAndroidApp
 
 @HiltAndroidApp(Application::class)
-class SmartIslandApp : Application() {
+class SmartIslandApp : Hilt_SmartIslandApp() {
     override fun onCreate() {
         super.onCreate()
         // A process the system restarted keeps recording from its first line, before settings load.

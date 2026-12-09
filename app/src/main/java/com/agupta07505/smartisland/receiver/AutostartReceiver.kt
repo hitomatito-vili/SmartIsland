@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint(BroadcastReceiver::class)
-class AutostartReceiver : BroadcastReceiver() {
+class AutostartReceiver : Hilt_AutostartReceiver() {
 
     @Inject lateinit var settingsRepository: SmartIslandSettingsRepository
 
