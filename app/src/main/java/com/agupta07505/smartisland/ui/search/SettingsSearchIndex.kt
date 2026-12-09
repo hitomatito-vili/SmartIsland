@@ -265,10 +265,6 @@ internal fun buildSettingsSearchIndex(str: (Int) -> String): List<SettingsSearch
         str(R.string.app_alerts_manager_desc),
         listOf("per app", "mute", "sound", "exclude", "expanded card", "auto-expand", "block", "apps", "rules")
     )
-    add(
-        "np.oem_rules", str(R.string.oem_rules_title), np, notifScreen, Icons.Rounded.Notifications, "",
-        listOf("xiaomi", "samsung", "oneplus", "huawei", "autostart", "background", "device", "oem", "battery manager")
-    )
 
     val idle = detail(FeatureDetailSection.IdleWidgets)
     add(
@@ -488,10 +484,6 @@ internal fun buildSettingsSearchIndex(str: (Int) -> String): List<SettingsSearch
     add(
         "perm.battery", str(R.string.perm_battery_title), perms, permScreen, Icons.Rounded.Shield,
         "", listOf("optimisation", "optimization", "background", "restrict", "unrestricted", "doze")
-    )
-    add(
-        "perm.shizuku", str(R.string.shizuku_card_title), perms, permScreen, Icons.Rounded.Shield,
-        str(R.string.shizuku_card_desc), listOf("shizuku", "adb", "one tap", "auto setup", "necessary", "all permissions", "optional", "screen sharing", "cast")
     )
 
     add(

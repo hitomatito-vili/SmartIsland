@@ -133,7 +133,7 @@ class SettingsSearchIndexTest {
         fun first(query: String) = SettingsSearch.search(items, query).firstOrNull()?.id
         assertEquals("np.show_during_dnd", first("dnd"))
         assertEquals("backup.export", first("json export"))
-        assertEquals("perm.shizuku", first("shizuku"))
+        assertEquals("perm.battery", first("optimisation"))
         assertEquals("diag.screen", first("debug"))
     }
 }

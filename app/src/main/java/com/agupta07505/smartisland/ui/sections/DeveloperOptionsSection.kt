@@ -82,8 +82,6 @@ import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.SmartIslandSettings
 import com.agupta07505.smartisland.data.SmartIslandSettingsRepository
 import com.agupta07505.smartisland.util.AppLogRecorder
-import com.agupta07505.smartisland.util.OemDeviceRules
-import com.agupta07505.smartisland.util.ShizukuManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -402,16 +400,8 @@ fun DeveloperOptionsSection(
                     value = "v${BuildConfig.VERSION_NAME} (${BuildConfig.BUILD_TYPE})"
                 )
                 DiagnosticItem(
-                    label = "OEM Rules",
-                    value = OemDeviceRules.detectCurrentDevice().name
-                )
-                DiagnosticItem(
                     label = "Overlay Permission",
                     value = if (Settings.canDrawOverlays(context)) "Granted" else "Denied"
-                )
-                DiagnosticItem(
-                    label = "Shizuku Status",
-                    value = if (ShizukuManager.isBinderAvailable() && ShizukuManager.hasPermission()) "Authorized" else "Not Connected"
                 )
                 DiagnosticItem(
                     label = "Island Geometry",
