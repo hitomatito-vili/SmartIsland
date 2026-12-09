@@ -10,6 +10,7 @@ package com.agupta07505.smartisland.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import com.agupta07505.smartisland.data.SmartIslandSettings
+import com.agupta07505.smartisland.model.IslandMode
 import com.agupta07505.smartisland.model.IslandNotification
 
 /**
@@ -29,9 +30,16 @@ internal fun AutoHideEffects(
         ui.touch()
     }
 
-    LaunchedEffect(expanded, settings.autoHidePill, settings.autoHideTimeoutSeconds, ui.userInteractionTimestamp, ui.widgetIslandOpen) {
+    // vili fork: playing music keeps the pill visible. Media reposts keep the same
+    // notification key, so the key-change reset above never fires during playback
+    // and the timeout hid the pill 5s into a song; playing music is a live card the
+    // user is listening to, not an idle alert.
+    val musicPlaying = notifications.getOrNull(selectedIndex)
+        ?.takeIf { it.mode == IslandMode.Music }?.mediaIsPlaying == true
+
+    LaunchedEffect(expanded, settings.autoHidePill, settings.autoHideTimeoutSeconds, ui.userInteractionTimestamp, ui.widgetIslandOpen, musicPlaying) {
         // An open widget island has its own close timer: the pill underneath stays until the island is gone.
-        if (expanded || ui.widgetIslandOpen || !settings.autoHidePill) {
+        if (expanded || ui.widgetIslandOpen || !settings.autoHidePill || musicPlaying) {
             ui.isAutoHidden = false
             return@LaunchedEffect
         }
