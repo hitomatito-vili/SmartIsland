@@ -36,7 +36,7 @@ import kotlinx.coroutines.flow.first
  * The window the island opens for its pickers (the pinned apps picker and the "add a utility" picker): a see-through
  * activity in its own task that holds only the dialog, so choosing never brings the app's settings screen up.
  */
-@AndroidEntryPoint
+@AndroidEntryPoint(ComponentActivity::class)
 class PickerActivity : ComponentActivity() {
     @Inject lateinit var settingsRepository: SmartIslandSettingsRepository
 

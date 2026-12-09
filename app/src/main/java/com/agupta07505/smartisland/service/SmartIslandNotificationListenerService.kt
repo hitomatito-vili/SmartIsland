@@ -66,7 +66,7 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
-@AndroidEntryPoint
+@AndroidEntryPoint(NotificationListenerService::class)
 class SmartIslandNotificationListenerService : NotificationListenerService() {
     // Keys the listener cancelled itself to make them island-only; their island copy stays alive.
     private val suppressedKeys = ConcurrentHashMap<String, Long>()

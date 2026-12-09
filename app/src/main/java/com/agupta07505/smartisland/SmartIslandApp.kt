@@ -11,7 +11,7 @@ import android.app.Application
 import android.os.Build
 import dagger.hilt.android.HiltAndroidApp
 
-@HiltAndroidApp
+@HiltAndroidApp(Application::class)
 class SmartIslandApp : Application() {
     override fun onCreate() {
         super.onCreate()

@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-@AndroidEntryPoint
+@AndroidEntryPoint(BroadcastReceiver::class)
 class AutostartReceiver : BroadcastReceiver() {
 
     @Inject lateinit var settingsRepository: SmartIslandSettingsRepository

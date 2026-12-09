@@ -67,7 +67,7 @@ import javax.inject.Inject
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 
-@AndroidEntryPoint
+@AndroidEntryPoint(AccessibilityService::class)
 class SmartIslandOverlayService : AccessibilityService() {
     private lateinit var windowManager: WindowManager
     @Inject lateinit var repository: SmartIslandSettingsRepository
