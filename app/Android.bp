@@ -50,6 +50,7 @@ android_app {
     ],
     // Installed by device/xiaomi/vili/smartisland (privapp allowlist + sysconfig).
     required: [
+        "default-permissions_smartisland",
         "privapp-permissions-com.agupta07505.smartisland",
         "sysconfig_smartisland",
     ],

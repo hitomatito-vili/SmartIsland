@@ -43,6 +43,39 @@ class TimerStopwatchParserTest {
     }
 
     @Test
+    fun testMetricStyleTimerRemainingFromZeroElapsedRealtime() {
+        // New Google Clock timers are MetricStyle promoted notifications: no
+        // title/text/chronometer, the deadline lives in the android.metrics extra.
+        val extras = createBaseExtras()
+        val value = mockk<Bundle>()
+        every { value.getBoolean("countDown", false) } returns true
+        every { value.getLong("zeroElapsedRealtime", 0L) } returns 95_000L
+        val metric = mockk<Bundle>()
+        every { metric.getBundle("value") } returns value
+        every { extras.get("android.metrics") } returns arrayListOf(metric)
+
+        val pause = mockk<Notification.Action>()
+        pause.title = "Pause"
+        val reset = mockk<Notification.Action>()
+        reset.title = "Reset"
+
+        val notification = mockk<Notification>()
+        notification.extras = extras
+        notification.flags = Notification.FLAG_ONGOING_EVENT
+        notification.actions = arrayOf(pause, reset)
+        notification.`when` = 0L
+        notification.tickerText = null
+        notification.category = null
+
+        // Unit-test stubs report elapsedRealtime() == 0, so 95000ms remain.
+        assertEquals(95L, TimerStopwatchParser.parseTimerRemainingSeconds(notification))
+        val before = System.currentTimeMillis()
+        val deadline = TimerStopwatchParser.parseTimerDeadlineExact(notification)
+        val after = System.currentTimeMillis()
+        assertTrue(deadline != null && deadline in (before + 94_000L)..(after + 96_000L))
+    }
+
+    @Test
     fun testGoogleClockTimerDetection() {
         val extras = createBaseExtras()
         every { extras.getCharSequence(Notification.EXTRA_TITLE) } returns "Timer"

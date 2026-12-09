@@ -8,6 +8,7 @@
 package com.agupta07505.smartisland.util
 
 import android.app.Notification
+import android.os.Bundle
 import android.os.SystemClock
 import android.service.notification.StatusBarNotification
 import java.util.concurrent.ConcurrentHashMap
@@ -446,7 +447,36 @@ object TimerStopwatchParser {
     fun parseTimerDeadlineExact(notification: Notification, nowMs: Long = System.currentTimeMillis()): Long? {
         if (isTimerPaused(notification)) return null
         val notifWhen = runCatching { notification.`when` }.getOrDefault(0L)
-        return notifWhen.takeIf { it > nowMs }
+        if (notifWhen > nowMs) return notifWhen
+        // MetricStyle timers (new Google Clock) carry no chronometer/`when`: the
+        // deadline is the metric's zeroElapsedRealtime (elapsedRealtime domain).
+        val metricDeadline = metricStyleDeadlineElapsedRealtime(notification.extras)
+        if (metricDeadline != null) {
+            val remainingMs = metricDeadline - SystemClock.elapsedRealtime()
+            if (remainingMs > 0L) return nowMs + remainingMs
+        }
+        return null
+    }
+
+    /**
+     * The MetricStyle timer deadline from the `android.metrics` extra: the first
+     * metric whose value bundle is a countdown (`countDown=true`) holding
+     * `zeroElapsedRealtime` — the elapsedRealtime at which the timer ends. These
+     * notifications have no title/text/chronometer to read time from (verified on
+     * device against Google Clock's promoted timer).
+     */
+    internal fun metricStyleDeadlineElapsedRealtime(extras: Bundle?): Long? {
+        if (extras == null) return null
+        val metrics = runCatching { extras.get("android.metrics") as? List<*> }.getOrNull() ?: return null
+        for (item in metrics) {
+            val bundle = item as? Bundle ?: continue
+            val value = runCatching { bundle.getBundle("value") }.getOrNull() ?: continue
+            val countDown = runCatching { value.getBoolean("countDown", false) }.getOrDefault(false)
+            if (!countDown) continue
+            val zero = runCatching { value.getLong("zeroElapsedRealtime", 0L) }.getOrDefault(0L)
+            if (zero > 0L) return zero
+        }
+        return null
     }
 
     fun parseTimerRemainingSeconds(notification: Notification): Long? {
@@ -465,6 +495,15 @@ object TimerStopwatchParser {
 
             if (isCountDown && chronometerBase > 0L) {
                 val diffMs = chronometerBase - SystemClock.elapsedRealtime()
+                if (diffMs > 0) return (diffMs + 500L) / 1000L
+            }
+        }
+
+        // MetricStyle countdown (see metricStyleDeadlineElapsedRealtime).
+        if (!isPaused) {
+            val metricDeadline = metricStyleDeadlineElapsedRealtime(extras)
+            if (metricDeadline != null) {
+                val diffMs = metricDeadline - SystemClock.elapsedRealtime()
                 if (diffMs > 0) return (diffMs + 500L) / 1000L
             }
         }
