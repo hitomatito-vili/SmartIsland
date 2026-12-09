@@ -36,6 +36,11 @@
     <uses-permission
         android:name="android.permission.READ_LOGS"
         tools:ignore="ProtectedPermissions" />
+    <!-- vili fork: lets a privileged install list tasks/displays for LMO Freeform
+         windows without a Shizuku shell (see LmoFreeform.localTasks). -->
+    <uses-permission
+        android:name="android.permission.REAL_GET_TASKS"
+        tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Brightness slider on the Utilities page: writing the screen brightness needs this special permission (granted in system settings). -->

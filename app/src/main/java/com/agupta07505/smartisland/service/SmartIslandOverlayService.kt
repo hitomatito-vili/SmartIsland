@@ -2064,6 +2064,26 @@ class SmartIslandOverlayService : AccessibilityService() {
         return started
     }
 
+    // vili fork: prefer the local privileged listings (REAL_GET_TASKS + DisplayManager);
+    // Shizuku shell parsing remains the fallback for normal installs.
+    private suspend fun lmoTasks(): List<com.agupta07505.smartisland.util.LmoFreeform.TaskInfo> {
+        val lmo = com.agupta07505.smartisland.util.LmoFreeform
+        if (lmo.hasRealGetTasks(this)) {
+            return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { lmo.localTasks(this@SmartIslandOverlayService) }
+        }
+        val out = com.agupta07505.smartisland.util.ShizukuManager.runShellForOutput(lmo.LIST_TASKS_COMMAND).getOrDefault("")
+        return lmo.parseTasks(out)
+    }
+
+    private suspend fun lmoDisplayIds(pkg: String): Set<Int> {
+        val lmo = com.agupta07505.smartisland.util.LmoFreeform
+        if (lmo.hasRealGetTasks(this)) {
+            return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { lmo.localDisplayIds(this@SmartIslandOverlayService, pkg) }
+        }
+        val out = com.agupta07505.smartisland.util.ShizukuManager.runShellForOutput(lmo.LIST_DISPLAYS_COMMAND).getOrDefault("")
+        return lmo.parseDisplayIds(out, pkg)
+    }
+
     private fun openInLmoFreeform(notification: IslandNotification): Boolean {
         val lmo = com.agupta07505.smartisland.util.LmoFreeform
         if (!lmo.isInstalled(this)) {
@@ -2071,14 +2091,14 @@ class SmartIslandOverlayService : AccessibilityService() {
             return false
         }
         val pending = notification.contentIntent
-        val canMoveTask = pending != null && com.agupta07505.smartisland.util.ShizukuManager.hasPermission()
+        val canMoveTask = pending != null &&
+            (com.agupta07505.smartisland.util.ShizukuManager.hasPermission() || lmo.hasRealGetTasks(this))
         if (!canMoveTask) return openInLmoFallback(notification)
         // Task snapshot first, so the chat's task can be told apart from tasks the app already had.
         serviceScope.launch {
             // Preferred: open the chat straight on LMO's own display, so it never covers the foreground app.
             if (openInLmoDisplay(notification, pending!!)) return@launch
-            val beforeOut = com.agupta07505.smartisland.util.ShizukuManager.runShellForOutput(lmo.LIST_TASKS_COMMAND).getOrDefault("")
-            val beforeTasks = lmo.parseTasks(beforeOut)
+            val beforeTasks = lmoTasks()
             val before = beforeTasks.map { it.taskId }.toSet()
             val sent = runCatchingLogged(TAG, "Failed to open the notification's chat") {
                 val fill = Intent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
@@ -2100,17 +2120,14 @@ class SmartIslandOverlayService : AccessibilityService() {
             val pollDeadline = android.os.SystemClock.elapsedRealtime() + LMO_TASK_POLL_WINDOW_MS
             while (task == null && (pollsUsed == 0 || android.os.SystemClock.elapsedRealtime() < pollDeadline)) {
                 pollsUsed++
-                val after = lmo.parseTasks(
-                    com.agupta07505.smartisland.util.ShizukuManager.runShellForOutput(lmo.LIST_TASKS_COMMAND).getOrDefault("")
-                )
+                val after = lmoTasks()
                 task = lmo.pickTask(after, before, notification.packageName)
                     ?.takeIf { it.taskId !in before }
                 if (task == null) kotlinx.coroutines.delay(LMO_TASK_POLL_MS)
             }
             // No new task appeared: the app reused one it had, so take its front-most task.
             if (task == null) {
-                val reusedOut = com.agupta07505.smartisland.util.ShizukuManager.runShellForOutput(lmo.LIST_TASKS_COMMAND).getOrDefault("")
-                task = lmo.pickTask(lmo.parseTasks(reusedOut), before, notification.packageName)
+                task = lmo.pickTask(lmoTasks(), before, notification.packageName)
             }
             val found = task
             if (found == null) {
@@ -2133,16 +2150,15 @@ class SmartIslandOverlayService : AccessibilityService() {
         if (component == null) {
             return false
         }
-        val knownDisplays = lmo.parseDisplayIds(shizuku.runShellForOutput(lmo.LIST_DISPLAYS_COMMAND).getOrDefault(""), pkg)
-        val before = lmo.parseTasks(shizuku.runShellForOutput(lmo.LIST_TASKS_COMMAND).getOrDefault(""))
-            .map { it.taskId }.toSet()
+        val knownDisplays = lmoDisplayIds(pkg)
+        val before = lmoTasks().map { it.taskId }.toSet()
         runCatchingLogged(TAG, "Failed to ask LMO Freeform for a window") {
             sendBroadcast(lmo.startIntent(component))
         } ?: return false
         var displayId: Int? = null
         val deadline = android.os.SystemClock.elapsedRealtime() + LMO_DISPLAY_WAIT_MS
         while (displayId == null && android.os.SystemClock.elapsedRealtime() < deadline) {
-            val ids = lmo.parseDisplayIds(shizuku.runShellForOutput(lmo.LIST_DISPLAYS_COMMAND).getOrDefault(""), pkg)
+            val ids = lmoDisplayIds(pkg)
             displayId = (ids - knownDisplays).maxOrNull()
             if (displayId == null) kotlinx.coroutines.delay(LMO_TASK_POLL_MS)
         }
@@ -2163,9 +2179,10 @@ class SmartIslandOverlayService : AccessibilityService() {
         }
         // Did Android honour the display? A new task of this app on display 0 means it did not.
         kotlinx.coroutines.delay(500)
-        val out = shizuku.runShellForOutput(lmo.LIST_TASKS_COMMAND).getOrDefault("")
-        val displays = lmo.taskDisplays(out)
-        val tasks = lmo.parseTasks(out).filter { it.packageName == pkg }
+        // Per-task display ids only exist in the shell listing; the local listing has none.
+        val displays = if (lmo.hasRealGetTasks(this)) emptyMap()
+            else lmo.taskDisplays(shizuku.runShellForOutput(lmo.LIST_TASKS_COMMAND).getOrDefault(""))
+        val tasks = lmoTasks().filter { it.packageName == pkg }
         val misplaced = tasks.filter { it.taskId !in before && displays[it.taskId] == 0 }.maxByOrNull { it.taskId }
         if (misplaced != null) {
             runCatchingLogged(TAG, "Failed to move task ${misplaced.taskId}") {

@@ -7,7 +7,10 @@
 
 package com.agupta07505.smartisland.util
 
+import android.app.ActivityManager
 import android.app.PendingIntent
+import android.hardware.display.DisplayManager
+import android.os.Process
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -21,6 +24,46 @@ object LmoFreeform {
     const val EXTRA_ACTIVITY = "activityName"
     const val EXTRA_USER_ID = "userId"
     const val EXTRA_TASK_ID = "taskId"
+
+    /**
+     * vili fork: a privileged install can list every task itself with REAL_GET_TASKS
+     * (signature|privileged, granted through the ROM allowlist) and read LMO's virtual
+     * displays from DisplayManager, so the Shizuku shell listings below are only a
+     * fallback for normal installs of the upstream app.
+     */
+    fun hasRealGetTasks(context: Context): Boolean =
+        runCatching {
+            context.checkSelfPermission("android.permission.REAL_GET_TASKS") ==
+                PackageManager.PERMISSION_GRANTED
+        }.getOrDefault(false)
+
+    /** Running tasks as [TaskInfo], front-most first. Empty without REAL_GET_TASKS. */
+    fun localTasks(context: Context): List<TaskInfo> {
+        if (!hasRealGetTasks(context)) return emptyList()
+        val am = context.getSystemService(ActivityManager::class.java) ?: return emptyList()
+        val userId = Process.myUserHandle().identifier
+        @Suppress("DEPRECATION")
+        val tasks = runCatching { am.getRunningTasks(MAX_LOCAL_TASKS) }.getOrNull().orEmpty()
+        return tasks.mapNotNull { task ->
+            val top = task.topActivity ?: task.baseActivity ?: return@mapNotNull null
+            TaskInfo(task.id, top.packageName, top.className, userId)
+        }
+    }
+
+    private val DISPLAY_NAME = Regex("""^lmo-freeform:([\w.]+),""")
+
+    /** Ids of LMO's per-window virtual displays created for [packageName]. */
+    fun localDisplayIds(context: Context, packageName: String): Set<Int> {
+        val dm = context.getSystemService(DisplayManager::class.java) ?: return emptySet()
+        return runCatching {
+            dm.displays.mapNotNull { display ->
+                val pkg = DISPLAY_NAME.find(display.name)?.groupValues?.get(1)
+                if (pkg == packageName) display.displayId else null
+            }.toSet()
+        }.getOrDefault(emptySet())
+    }
+
+    private const val MAX_LOCAL_TASKS = 100
 
     fun isInstalled(context: Context): Boolean = try {
         context.packageManager.getPackageInfo(PACKAGE, 0)
