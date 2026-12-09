@@ -17,12 +17,13 @@ class SmartIslandSettingsTest {
     @Test
     fun testDefaultSettings() {
         val settings = SmartIslandSettings.Default
-        assertEquals(false, settings.enabled)
-        assertEquals(112f, settings.width)
-        assertEquals(40f, settings.height)
+        // vili fork: defaults are the device owner's exported configuration (2026-12-09).
+        assertEquals(true, settings.enabled)
+        assertEquals(90f, settings.width)
+        assertEquals(30f, settings.height)
         assertEquals(0f, settings.xOffset)
-        assertEquals(0f, settings.yOffset)
-        assertEquals(20f, settings.cornerRadius)
+        assertEquals(3f, settings.yOffset)
+        assertEquals(20.383562f, settings.cornerRadius)
         assertEquals(1f, settings.opacity)
         assertEquals(0xFF000000L, settings.pillColor)
         assertEquals(true, settings.showNotificationActions)
@@ -30,9 +31,15 @@ class SmartIslandSettingsTest {
         assertEquals(true, settings.autoExpandOnNotification)
         assertEquals(true, settings.autoExpandOnLockScreen)
         assertEquals(true, settings.hideWhenIdle)
-        assertEquals(true, settings.autoHidePill)
-        assertEquals(true, settings.enableShadow)
-        assertEquals(14f, settings.shadowElevation)
+        assertEquals(false, settings.autoHidePill)
+        assertEquals(3, settings.autoHideTimeoutSeconds)
+        assertEquals(false, settings.cameraCutoutManual)
+        assertEquals(true, settings.contentPillSameAsIdle)
+        assertEquals(true, settings.showOnLockScreen)
+        assertEquals(true, settings.materialYou)
+        assertEquals(true, settings.welcomeDialogShown)
+        assertEquals(false, settings.enableShadow)
+        assertEquals(6f, settings.shadowElevation)
         assertEquals(true, settings.enableMusicArtworkBackground)
         assertEquals(true, settings.enableNotificationBackdrop)
         assertEquals(0xFF2563EBL, settings.bluetoothColor)
@@ -348,7 +355,7 @@ class SmartIslandSettingsTest {
     @Test
     fun animationSpeedDndAndAppRulesDefaultToToday() {
         val d = SmartIslandSettings.Default
-        assertEquals("relaxed", d.animSpeedPortrait)
+        assertEquals("normal", d.animSpeedPortrait)
         assertEquals("relaxed", d.animSpeedLandscape)
         assertEquals(false, d.showDuringDnd)
         assertEquals(emptySet<String>(), d.noExpandPackages)
@@ -443,7 +450,7 @@ class SmartIslandSettingsTest {
     fun badAnimationSpeedFallsBackAndOldBackupsKeepDefaults() {
         val bad = """{"settings": {"animSpeedPortrait": "warp", "animSpeedLandscape": ""}}"""
         val parsed = SmartIslandSettings.fromJson(bad)
-        assertEquals("relaxed", parsed.animSpeedPortrait)
+        assertEquals("normal", parsed.animSpeedPortrait)
         assertEquals("relaxed", parsed.animSpeedLandscape)
         val old = SmartIslandSettings.fromJson("""{"settings": {"width": 100}}""")
         assertEquals(false, old.showDuringDnd)

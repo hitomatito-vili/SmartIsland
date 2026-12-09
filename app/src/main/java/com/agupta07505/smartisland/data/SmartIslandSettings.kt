@@ -17,14 +17,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 data class SmartIslandSettings(
-    // vili-only fork (Hitomatito): defaults below are the Xiaomi 11T Pro profile --
-    // centred 54x110px cutout (19.6x40dp @ 2.75), 40dp portrait / 30dp landscape status bar.
-    val enabled: Boolean = false,
-    val width: Float = 112f,
-    val height: Float = 40f,
+    // vili-only fork (Hitomatito): defaults below are the device owner's current
+    // configuration, exported from the running app (backup JSON 2026-12-09) so a
+    // fresh install starts exactly as his phone is set up today. Landscape keeps
+    // the vili geometry (112x30dp pill, 30dp landscape status bar).
+    val enabled: Boolean = true,
+    val width: Float = 90f,
+    val height: Float = 30f,
     val xOffset: Float = 0f,
-    val yOffset: Float = 0f,
-    val cornerRadius: Float = 20f,
+    val yOffset: Float = 3f,
+    val cornerRadius: Float = 20.383562f,
     val opacity: Float = 1f,
     val pillColor: Long = 0xFF000000L,
     val batteryColor: Long = 0xFF10B981L,
@@ -50,8 +52,8 @@ data class SmartIslandSettings(
     val utilityCalculatorPackage: String = "",
     /** Open that calculator in a floating window (when the floating window is on in the gesture settings). */
     val utilityCalculatorFloating: Boolean = true,
-    val welcomeDialogShown: Boolean = false,
-    val showOnLockScreen: Boolean = false,
+    val welcomeDialogShown: Boolean = true,
+    val showOnLockScreen: Boolean = true,
     /**
      * Live cards (music, navigation, timers, recordings, downloads, live activities) of the app that is in the
      * foreground.
@@ -66,14 +68,14 @@ data class SmartIslandSettings(
     val disabledSoundPackages: Set<String> = emptySet(),
     val disabledEvents: Set<String> = emptySet(),
     val hideWhenIdle: Boolean = true,
-    val autoHidePill: Boolean = true,
-    val autoHideTimeoutSeconds: Int = 5,
+    val autoHidePill: Boolean = false,
+    val autoHideTimeoutSeconds: Int = 3,
     val showInLandscape: Boolean = true,
     val autoExpandOnNotification: Boolean = true,
     /** False: nothing opens the island by itself while the phone is locked (cards still show in the pill). */
     val autoExpandOnLockScreen: Boolean = true,
-    val enableShadow: Boolean = true,
-    val expandedBlurEnabled: Boolean = true,
+    val enableShadow: Boolean = false,
+    val expandedBlurEnabled: Boolean = false,
     val expandedBlurRadius: Float = 24f,
     /**
      * The media (music) card has its own blur and opacity; old saves and backups start from the shared values above.
@@ -84,7 +86,7 @@ data class SmartIslandSettings(
     val expandedGradientEnabled: Boolean = false,
     val expandedGradientColor: Long = 0xFF2563EBL,
     val expandedGradientStrength: Float = 0.6f,
-    val shadowElevation: Float = 14f,
+    val shadowElevation: Float = 6f,
     val enableMusicArtworkBackground: Boolean = true,
     val enableNotificationBackdrop: Boolean = true,
     val deviceType: String = "AUTO",
@@ -119,15 +121,15 @@ data class SmartIslandSettings(
     /** App theme: "system" (follow the phone), "light" or "dark". */
     val themeMode: String = "system",
     /** App theme: the liquid glass look (translucent glass panels over a soft colour backdrop). Off gives the flat Material 3 look. */
-    val liquidGlassTheme: Boolean = true,
+    val liquidGlassTheme: Boolean = false,
     /** App theme: take the colours from the phone's wallpaper (Material You, Android 12+). Off uses [accentColor]. */
-    val materialYou: Boolean = false,
+    val materialYou: Boolean = true,
     /** App theme: the accent colour (ARGB) the whole palette is built from when Material You is off. */
     val accentColor: Long = DEFAULT_ACCENT_COLOR,
     /** Look of the expanded island: "dark", "light", or "system" (follows the phone's light / dark setting). */
-    val expandedTheme: String = EXPANDED_THEME_DARK,
+    val expandedTheme: String = EXPANDED_THEME_SYSTEM,
     /** Font of the island's text: one of [VALID_FONTS] ("serif" is the phone's serif font) or a custom font id (`custom:<file name>`). */
-    val islandFont: String = FONT_LORA,
+    val islandFont: String = FONT_SYSTEM,
     /** Mix fonts (see model/FontMix.kt): the island text uses up to three fonts, picked by the weight each piece of text asks for. */
     val fontMixEnabled: Boolean = false,
     /** Font for normal weight and lighter text; empty = the island font. A [VALID_FONTS] id or a custom font id. */
@@ -138,7 +140,7 @@ data class SmartIslandSettings(
     val fontMixMedium: String = "",
     val enableNotchMode: Boolean = false,
     /** Manual camera cutout area, for phones where the hardware detection fails. Used by the expanded island's close target. */
-    val cameraCutoutManual: Boolean = true,
+    val cameraCutoutManual: Boolean = false,
     /** Manual cutout centre, dp from the screen centre. */
     val cameraCutoutX: Float = 0f,
     /** Manual cutout top edge, dp from the top of the screen. */
@@ -166,16 +168,16 @@ data class SmartIslandSettings(
      * the pill to [contentPillWidthPercent] of its idle width when a card arrives and shrinks it back when the card
      * is put away.
      */
-    val contentPillSameAsIdle: Boolean = false,
-    val contentPillWidthPercent: Float = DEFAULT_CONTENT_PILL_PERCENT,
+    val contentPillSameAsIdle: Boolean = true,
+    val contentPillWidthPercent: Float = 114.92301f,
     /**
      * Landscape: the pill with a card on it against the pill that only carries the idle widgets (the landscape
      * width). On by default, so the pill the user tuned keeps its size.
      */
     val contentPillSameAsIdleLandscape: Boolean = true,
     /** Apps that switch the island totally off while they are in the foreground, per orientation (see model/IslandExemption). */
-    val islandExemptApps: Set<String> = emptySet(),
-    val islandExemptAppsLandscape: Set<String> = emptySet(),
+    val islandExemptApps: Set<String> = setOf("com.dts.freefiremax", "com.garena.game.df"),
+    val islandExemptAppsLandscape: Set<String> = setOf("com.dts.freefiremax", "com.garena.game.df"),
     /** Portrait only: apps that keep the collapsed pill on screen but dead (no content, no popups, no touches) while in the foreground. */
     val islandExemptAppsStatic: Set<String> = emptySet(),
     val contentPillWidthPercentLandscape: Float = DEFAULT_CONTENT_PILL_PERCENT,
@@ -325,7 +327,7 @@ data class SmartIslandSettings(
     val ledTickColor: String = com.agupta07505.smartisland.model.LedTick.COLOR_RED,
     /** The value slot steps half a pace after the glyph slot (footsteps) instead of both together. */
     val ledTickStagger: Boolean = true,
-    val animSpeedPortrait: String = AnimationSpeed.ID_RELAXED,
+    val animSpeedPortrait: String = AnimationSpeed.ID_NORMAL,
     val animSpeedLandscape: String = AnimationSpeed.ID_RELAXED,
     /** How the secondary round cutout merges into the primary one: "slide" or "bubble". */
     val mergeStyle: String = MergeStyle.ID_SLIDE,
