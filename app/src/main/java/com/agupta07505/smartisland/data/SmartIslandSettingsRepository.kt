@@ -426,7 +426,10 @@ class SmartIslandSettingsRepository(private val context: Context) {
             AppOpsManager.OPSTR_WRITE_SETTINGS,
             AppOpsManager.OPSTR_POST_NOTIFICATION,
             AppOpsManager.OPSTR_GET_USAGE_STATS,
-            AppOpsManager.OPSTR_RECEIVE_SENSITIVE_NOTIFICATIONS,
+            // Literal on purpose: the OPSTR_RECEIVE_SENSITIVE_NOTIFICATIONS constant is
+            // @TestApi/@hide and absent from the system stubs this module compiles
+            // against, while setMode resolves the op by this exact name at runtime.
+            "android:receive_sensitive_notifications",
             AppOpsManager.OPSTR_BIND_ACCESSIBILITY_SERVICE,
             AppOpsManager.OPSTR_ACCESS_RESTRICTED_SETTINGS,
             AppOpsManager.OPSTR_MANAGE_EXTERNAL_STORAGE,
