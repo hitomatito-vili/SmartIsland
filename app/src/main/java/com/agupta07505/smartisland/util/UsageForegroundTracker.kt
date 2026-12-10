@@ -8,8 +8,10 @@
 package com.agupta07505.smartisland.util
 
 import android.app.usage.UsageEvents
+import android.app.usage.UsageEventsQuery
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import android.os.Build
 
 /**
  * Which app the usage stats say is in front, built from the stream of activity events (no Android types, so it can be unit tested).
@@ -68,7 +70,13 @@ class UsageForegroundSource(
     private fun query(now: Long, ignored: (String) -> Boolean) {
         val manager = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return
         val begin = if (tracker.lastEventTime == 0L) now - FIRST_LOOKBACK_MS else tracker.lastEventTime + 1
-        val events = manager.queryEvents(begin, now) ?: return
+        val events = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            manager.queryEvents(UsageEventsQuery.Builder(begin, now).build())
+        } else {
+            @Suppress("DEPRECATION")
+            val legacy = manager.queryEvents(begin, now)
+            legacy
+        } ?: return
         val event = UsageEvents.Event()
         while (events.hasNextEvent()) {
             events.getNextEvent(event)

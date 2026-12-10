@@ -387,7 +387,7 @@ fun NotificationExpanded(
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                                 val options = ActivityOptions.makeBasic()
                                     .setPendingIntentBackgroundActivityStartMode(
-                                        ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                                        ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS
                                     )
                                     .toBundle()
                                 quickReplyAction.pendingIntent.send(context, 0, intent, null, null, null, options)

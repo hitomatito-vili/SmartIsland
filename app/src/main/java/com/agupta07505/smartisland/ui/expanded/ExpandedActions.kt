@@ -70,7 +70,7 @@ fun sendIntentWithOptions(context: Context, pendingIntent: PendingIntent): Boole
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             add {
                 val options = ActivityOptions.makeBasic()
-                    .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                    .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS)
                     .toBundle()
                 pendingIntent.send(context, 0, null, null, null, null, options)
             }

@@ -10,6 +10,7 @@ package com.agupta07505.smartisland.util
 import android.app.ActivityManager
 import android.app.PendingIntent
 import android.hardware.display.DisplayManager
+import android.os.Build
 import android.os.Process
 import android.content.ComponentName
 import android.content.Context
@@ -46,7 +47,14 @@ object LmoFreeform {
         val tasks = runCatching { am.getRunningTasks(MAX_LOCAL_TASKS) }.getOrNull().orEmpty()
         return tasks.mapNotNull { task ->
             val top = task.topActivity ?: task.baseActivity ?: return@mapNotNull null
-            TaskInfo(task.id, top.packageName, top.className, userId)
+            val taskId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                task.taskId
+            } else {
+                @Suppress("DEPRECATION")
+                val legacyId = task.id
+                legacyId
+            }
+            TaskInfo(taskId, top.packageName, top.className, userId)
         }
     }
 

@@ -14,6 +14,9 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Context
+import android.os.Build
+import android.os.Bundle
+import android.util.SizeF
 
 /** App widgets on the Utilities page. */
 object UtilityWidgets {
@@ -67,7 +70,17 @@ object UtilityWidgets {
     }
 
     fun resize(view: AppWidgetHostView, widthDp: Int, heightDp: Int) {
-        runCatching { view.updateAppWidgetSize(null, widthDp, heightDp, widthDp, heightDp) }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                // List overload: with a single size the framework derives
+                // min == max == that size, matching the legacy call below.
+                view.updateAppWidgetSize(Bundle(), listOf(SizeF(widthDp.toFloat(), heightDp.toFloat())))
+            } else {
+                @Suppress("DEPRECATION")
+                val legacy = view.updateAppWidgetSize(null, widthDp, heightDp, widthDp, heightDp)
+                legacy
+            }
+        }
     }
 
     private const val REQUEST_CONFIGURE = 0x5350

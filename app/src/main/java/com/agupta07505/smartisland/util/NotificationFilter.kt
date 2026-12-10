@@ -93,7 +93,7 @@ object NotificationFilter {
                 !extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE).isNullOrBlank() ||
                 !extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT).isNullOrBlank() ||
                 (extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.isNotEmpty() == true) ||
-                (extras.getParcelableArray(Notification.EXTRA_MESSAGES)?.isNotEmpty() == true)
+                (extras.parcelableArrayCompat(Notification.EXTRA_MESSAGES)?.isNotEmpty() == true)
             )
         // A CallStyle call keeps the caller in its person extra and may leave title and text empty.
         val isCallWithPerson = mode == IslandMode.IncomingCall && CallStyleExtras.callerName(notification) != null

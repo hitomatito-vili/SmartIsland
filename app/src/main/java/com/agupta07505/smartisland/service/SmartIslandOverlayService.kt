@@ -1192,6 +1192,11 @@ class SmartIslandOverlayService : Hilt_SmartIslandOverlayService() {
             runSuspendCatchingLogged(TAG, "Service reconnect failed") {
                 val settings = repository.settings.first()
                 if (settings.enabled) {
+                    // vili fork: the accessibility bind happens right after unlock, so
+                    // re-asserting the local setup here does not depend on the boot
+                    // receiver having fired (on-device evidence: the Shizuku provider
+                    // was still enabled after a boot where it never ran).
+                    repository.ensureLocalSetup()
                     startOverlaySession(settings)
                 } else {
                     stopOverlaySession()
@@ -1768,6 +1773,9 @@ class SmartIslandOverlayService : Hilt_SmartIslandOverlayService() {
 
         val currentX = if (fullWindow || isTouchableRegionSupported.value) 0 else windowXPx
         val currentY = if (settings.enableNotchMode || isLandscape) 0 else settings.yOffset.dpToPx()
+        // ADJUST_RESIZE is deprecated for activity windows (use insets), but this
+        // is a WindowManager overlay: softInputMode is still how it resizes over the IME.
+        @Suppress("DEPRECATION")
         val currentSoftInputMode = if (isInput) {
             WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
                 WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
@@ -2176,7 +2184,7 @@ class SmartIslandOverlayService : Hilt_SmartIslandOverlayService() {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             runCatchingLogged(TAG, "Failed to set background activity start mode") {
-                options.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                options.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS)
             }
         }
         val bundle = options.toBundle() ?: android.os.Bundle()
@@ -2261,7 +2269,7 @@ class SmartIslandOverlayService : Hilt_SmartIslandOverlayService() {
                 val fill = Intent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
                 val options = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     ActivityOptions.makeBasic().apply {
-                        setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                        setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS)
                     }.toBundle()
                 } else null
                 pending!!.send(this@SmartIslandOverlayService, 0, fill, null, null, null, options)
@@ -2335,7 +2343,7 @@ class SmartIslandOverlayService : Hilt_SmartIslandOverlayService() {
         val options = ActivityOptions.makeBasic().apply {
             setLaunchDisplayId(displayId)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS)
             }
         }.toBundle()
         val sent = runCatchingLogged(TAG, "Failed to send the chat to LMO's display") {

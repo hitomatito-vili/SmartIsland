@@ -11,7 +11,6 @@ import android.content.Context
 import android.graphics.Rect
 import android.os.Build
 import android.view.Surface
-import android.view.WindowManager
 import com.agupta07505.smartisland.data.LandscapeCamera
 import com.agupta07505.smartisland.data.OrientationState
 import com.agupta07505.smartisland.data.SmartIslandSettings
@@ -53,19 +52,16 @@ object LandscapeCameraDetector {
             return OrientationState(isLandscape = false, screenWidthDp = screenWidthDp)
         }
 
-        val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
-        val display = runCatching { windowManager?.defaultDisplay }.getOrNull()
         // The display manager's view of the default display is the freshest source for rotation.
         val dmDisplay = runCatching {
             (context.getSystemService(Context.DISPLAY_SERVICE) as? android.hardware.display.DisplayManager)
                 ?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
         }.getOrNull()
         val rotation = runCatching { dmDisplay?.rotation }.getOrNull()
-            ?: runCatching { display?.rotation }.getOrNull()
             ?: Surface.ROTATION_90
 
         val camera = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val rects = runCatching { (dmDisplay ?: display)?.cutout?.boundingRects }.getOrNull().orEmpty()
+            val rects = runCatching { dmDisplay?.cutout?.boundingRects }.getOrNull().orEmpty()
             fromRects(rects, metrics.widthPixels, density)
         } else {
             null

@@ -17,6 +17,8 @@ import com.agupta07505.smartisland.util.isDownloadComplete
 import com.agupta07505.smartisland.util.isScreenRecordingComplete
 import com.agupta07505.smartisland.util.transferKind
 import com.agupta07505.smartisland.model.TransferKind
+import com.agupta07505.smartisland.util.parcelableArrayCompat
+import com.agupta07505.smartisland.util.parcelableCompat
 import com.agupta07505.smartisland.util.runCatchingLogged
 import com.agupta07505.smartisland.util.runSuspendCatchingLogged
 import com.agupta07505.smartisland.util.toIslandMode
@@ -2131,7 +2133,14 @@ class SmartIslandNotificationListenerService : Hilt_SmartIslandNotificationListe
                 } else if ((defaults and Notification.DEFAULT_SOUND) != 0) {
                     soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
                 }
-                audioAttributes = notification.audioAttributes
+                // The payload field is deprecated: a posted notification's effective
+                // attributes live on its channel (the primary path above).
+                audioAttributes = runCatching {
+                    notification.channelId?.let { channelId ->
+                        (getSystemService(android.content.Context.NOTIFICATION_SERVICE) as? NotificationManager)
+                            ?.getNotificationChannel(channelId)?.audioAttributes
+                    }
+                }.getOrNull()
             }
 
             if (soundUri == null) {
@@ -2218,18 +2227,19 @@ class SmartIslandNotificationListenerService : Hilt_SmartIslandNotificationListe
     }
 
     private fun Notification.loadLargeIconBitmap(): Bitmap? {
-        val extraLarge = extras.get(Notification.EXTRA_LARGE_ICON)
-        extraLarge.toBitmapOrNull()?.let { return it }
-        val extraLargeBig = extras.get(Notification.EXTRA_LARGE_ICON_BIG)
-        extraLargeBig.toBitmapOrNull()?.let { return it }
+        // EXTRA_LARGE_ICON is deprecated: a Builder large icon is exposed via
+        // getLargeIcon() as an Icon. The ".big" extra is not deprecated and
+        // still carries the expanded-form bitmap, so it is kept as fallback.
         val largeIconObj = getLargeIcon()
         runCatchingLogged(TAG, "LoadLargeIconBitmap failed") {
             largeIconObj?.loadDrawable(this@SmartIslandNotificationListenerService)
                 ?.toBitmap(width = LARGE_ICON_BITMAP_SIZE, height = LARGE_ICON_BITMAP_SIZE)
         }?.let { return it }
+        val extraLargeBig = extras.parcelableCompat(Notification.EXTRA_LARGE_ICON_BIG)
+        extraLargeBig.toBitmapOrNull()?.let { return it }
         return runCatchingLogged(TAG, "LoadMessagingStyleAvatar failed") {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-                val messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
+                val messages = extras.parcelableArrayCompat(Notification.EXTRA_MESSAGES)
                 if (!messages.isNullOrEmpty()) {
                     val lastMessageBundle = messages.lastOrNull() as? android.os.Bundle
                     val senderPerson = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {

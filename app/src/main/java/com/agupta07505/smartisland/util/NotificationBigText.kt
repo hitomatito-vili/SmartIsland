@@ -28,8 +28,7 @@ internal fun Notification.expandedText(): String {
     if (lines.isNotEmpty()) return lines.joinToString("\n").take(MAX_BIG_TEXT_CHARS)
 
     // Chat apps: the last few messages of the conversation.
-    @Suppress("DEPRECATION")
-    val messages = runCatching { extras.getParcelableArray(Notification.EXTRA_MESSAGES) }.getOrNull()
+    val messages = runCatching { extras.parcelableArrayCompat(Notification.EXTRA_MESSAGES) }.getOrNull()
     if (!messages.isNullOrEmpty()) {
         val texts = messages
             .filterIsInstance<Bundle>()
@@ -46,8 +45,7 @@ internal fun Notification.expandedText(): String {
  */
 internal fun Notification.readerTextWithoutPictures(shortText: String): String {
     val extras: Bundle = extras ?: return ""
-    @Suppress("DEPRECATION")
-    val messages = runCatching { extras.getParcelableArray(Notification.EXTRA_MESSAGES) }.getOrNull()
+    val messages = runCatching { extras.parcelableArrayCompat(Notification.EXTRA_MESSAGES) }.getOrNull()
         ?.filterIsInstance<Bundle>()
         .orEmpty()
     if (messages.isNotEmpty()) {

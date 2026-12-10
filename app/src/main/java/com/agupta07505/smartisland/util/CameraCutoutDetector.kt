@@ -116,7 +116,10 @@ object CameraCutoutDetector {
         val density = metrics.density
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val display = runCatching { windowManager.defaultDisplay }.getOrNull()
+            val display = runCatching {
+                (context.getSystemService(Context.DISPLAY_SERVICE) as? android.hardware.display.DisplayManager)
+                    ?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
+            }.getOrNull()
             val cutout: DisplayCutout? = try {
                 display?.cutout
             } catch (e: Throwable) {

@@ -467,6 +467,8 @@ object TimerStopwatchParser {
      */
     internal fun metricStyleDeadlineElapsedRealtime(extras: Bundle?): Long? {
         if (extras == null) return null
+        // No typed accessor exists for this heterogeneous List extra.
+        @Suppress("DEPRECATION")
         val metrics = runCatching { extras.get("android.metrics") as? List<*> }.getOrNull() ?: return null
         for (item in metrics) {
             val bundle = item as? Bundle ?: continue
