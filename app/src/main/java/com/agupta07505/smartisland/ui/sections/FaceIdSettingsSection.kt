@@ -91,7 +91,8 @@ fun FaceIdSettingsSection(
             }
             Text(
                 text = "Plays the same scan when an app's lock prompt (the phone's app lock) unlocks with your face while the phone is " +
-                    "already unlocked. Read from the system log, so it needs Shizuku. It does not depend on the lock screen Face ID switch.",
+                    "already unlocked. On this ROM it is detected from the framework's biometric events; elsewhere it falls back to the " +
+                    "system log (Shizuku). It does not depend on the lock screen Face ID switch.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

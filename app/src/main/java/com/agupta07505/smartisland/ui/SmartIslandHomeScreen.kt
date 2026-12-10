@@ -164,6 +164,7 @@ import com.agupta07505.smartisland.ui.sections.NotificationHistorySection
 import com.agupta07505.smartisland.ui.sections.NotificationsAndPrivacySection
 import com.agupta07505.smartisland.ui.sections.PermissionsSection
 import com.agupta07505.smartisland.ui.sections.PositionsSection
+import com.agupta07505.smartisland.util.RomSystemInstall
 import com.agupta07505.smartisland.util.SystemServiceRecovery
 import com.agupta07505.smartisland.util.runCatchingLogged
 import com.agupta07505.smartisland.ui.search.LocalSearchFocus
@@ -900,6 +901,7 @@ private fun SettingsOverviewSection(
     onFontMixChange: (Boolean, String, String, String) -> Unit,
     onNavigateTo: (FeatureDetailSection) -> Unit
 ) {
+    val context = LocalContext.current
     val canEnable = overlayGranted && notificationGranted
 
     val SystemGroup: @Composable () -> Unit = {
@@ -922,13 +924,17 @@ private fun SettingsOverviewSection(
                 onClick = { onNavigateTo(FeatureDetailSection.BackupRestore) }
             )
 
-            FeatureStudioNavigationCard(
-                title = stringResource(R.string.card_updates_downloads_title),
-                subtitle = "Check GitHub releases and download updates",
-                icon = Icons.Rounded.Download,
-                iconColor = BadgeTeal,
-                onClick = { onNavigateTo(FeatureDetailSection.UpdatesAndDownloads) }
-            )
+            // vili fork: a ROM install updates with the ROM; the upstream APK is
+            // signed with a different key and could never install over it.
+            if (!RomSystemInstall.isSystemInstall(context)) {
+                FeatureStudioNavigationCard(
+                    title = stringResource(R.string.card_updates_downloads_title),
+                    subtitle = "Check GitHub releases and download updates",
+                    icon = Icons.Rounded.Download,
+                    iconColor = BadgeTeal,
+                    onClick = { onNavigateTo(FeatureDetailSection.UpdatesAndDownloads) }
+                )
+            }
 
             FeatureStudioNavigationCard(
                 title = stringResource(R.string.card_support_requests_title),
@@ -1390,7 +1396,19 @@ private fun DetailScreenHost(
                 AboutSection(settings = settings, repository = repository)
             }
             FeatureDetailSection.UpdatesAndDownloads -> {
-                UpdatesAndDownloadsSection(settings = settings, repository = repository)
+                // vili fork: reachable only via Settings search on a ROM install;
+                // explain instead of offering an APK that can never install.
+                if (RomSystemInstall.isSystemInstall(context)) {
+                    Text(
+                        text = "This build is part of the ROM and updates with system updates. " +
+                            "There is no separate APK to download.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                } else {
+                    UpdatesAndDownloadsSection(settings = settings, repository = repository)
+                }
             }
             FeatureDetailSection.SupportCommunity -> {
                 SupportSection()

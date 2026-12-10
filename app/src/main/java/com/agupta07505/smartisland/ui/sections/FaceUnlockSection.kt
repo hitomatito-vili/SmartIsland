@@ -90,8 +90,9 @@ fun FaceUnlockSection(
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = "What plays the tick after the scan. \"Face unlock only\" reads the system log (through Shizuku, or directly when the ROM granted the system-log permission) and needs the " +
-                    "phone's face-unlock success line plus the unlock itself. Without log access only \"Any unlock\" works.",
+                text = "What plays the tick after the scan. \"Face unlock only\" distinguishes face from finger/PIN: on this ROM the framework's " +
+                    "biometric events carry the type directly; elsewhere it reads the system log (through Shizuku, or directly when the ROM " +
+                    "granted the system-log permission). Without either, only \"Any unlock\" works.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -99,7 +100,7 @@ fun FaceUnlockSection(
                 text = lastUnlock?.let {
                     "Last unlock seen in the log: ${it.type.label}, " +
                         java.text.DateFormat.getTimeInstance().format(java.util.Date(it.atMillis))
-                } ?: "Last unlock seen in the log: none yet (needs Shizuku or the system-log permission, and the Face ID event on).",
+                } ?: "Last unlock seen in the log: none yet (needs the framework hook, Shizuku or the system-log permission, and the Face ID event on).",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary
             )

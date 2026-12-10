@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.ui.PermissionCard
+import com.agupta07505.smartisland.util.RomSystemInstall
 import com.agupta07505.smartisland.util.safeStartActivity
 
 // vili-only fork: the Shizuku 1-tap setup and OEM autostart cards are removed. On the
@@ -104,6 +105,10 @@ fun PermissionsSection(
             onClick = onBatteryClick
         )
 
+        // vili fork: the "displaying over other apps" warning only exists for
+        // TYPE_APPLICATION_OVERLAY windows; the island hosts on an accessibility
+        // overlay, which never raises it, so the card is noise on a system install.
+        if (!RomSystemInstall.isSystemInstall(context)) {
         val warningIconColor = if (isOverlayWarningDisabled) Color(0xFF0F9F6E) else MaterialTheme.colorScheme.onSurfaceVariant
         val warningBgColor = if (isOverlayWarningDisabled) Color(0xFF0F9F6E).copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant
         Card(
@@ -191,6 +196,7 @@ fun PermissionsSection(
                     lineHeight = 16.sp
                 )
             }
+        }
         }
 
     }

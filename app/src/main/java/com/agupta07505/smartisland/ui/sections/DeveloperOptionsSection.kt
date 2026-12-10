@@ -13,7 +13,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -81,6 +80,7 @@ import com.agupta07505.smartisland.BuildConfig
 import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.SmartIslandSettings
 import com.agupta07505.smartisland.data.SmartIslandSettingsRepository
+import com.agupta07505.smartisland.service.SmartIslandOverlayService
 import com.agupta07505.smartisland.util.AppLogRecorder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -399,9 +399,12 @@ fun DeveloperOptionsSection(
                     label = "App Build",
                     value = "v${BuildConfig.VERSION_NAME} (${BuildConfig.BUILD_TYPE})"
                 )
+                // vili fork: the island hosts on the accessibility service, so that
+                // connection is the real health signal — not the SYSTEM_ALERT_WINDOW
+                // appop this screen used to report.
                 DiagnosticItem(
-                    label = "Overlay Permission",
-                    value = if (Settings.canDrawOverlays(context)) "Granted" else "Denied"
+                    label = "Accessibility Service",
+                    value = if (SmartIslandOverlayService.isSystemConnected) "Connected" else "Not connected"
                 )
                 DiagnosticItem(
                     label = "Island Geometry",

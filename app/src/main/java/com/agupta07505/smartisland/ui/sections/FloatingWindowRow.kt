@@ -24,6 +24,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -45,11 +46,25 @@ fun FloatingWindowRow(
     repository: SmartIslandSettingsRepository
 ) {
     val scope = rememberCoroutineScope()
-    val selected = FloatingWindowMode.fromId(settings.floatingWindowMode).id
-    val options = listOf(
-        FloatingWindowMode.ID_SYSTEM to stringResource(R.string.floating_window_mode_system),
-        FloatingWindowMode.ID_LMO to stringResource(R.string.floating_window_mode_lmo)
+    // vili fork: on the ROM install the window is always the system's freeform (see
+    // SmartIslandOverlayService.effectiveFloatingRoute), so the LMO engine is not
+    // offered as a choice that would silently do nothing different.
+    val systemInstall = com.agupta07505.smartisland.util.RomSystemInstall.isSystemInstall(
+        LocalContext.current
     )
+    val selected = if (systemInstall) {
+        FloatingWindowMode.ID_SYSTEM
+    } else {
+        FloatingWindowMode.fromId(settings.floatingWindowMode).id
+    }
+    val options = if (systemInstall) {
+        listOf(FloatingWindowMode.ID_SYSTEM to stringResource(R.string.floating_window_mode_system))
+    } else {
+        listOf(
+            FloatingWindowMode.ID_SYSTEM to stringResource(R.string.floating_window_mode_system),
+            FloatingWindowMode.ID_LMO to stringResource(R.string.floating_window_mode_lmo)
+        )
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
