@@ -23,7 +23,7 @@ import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
-import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material3.Icon
 import com.agupta07505.smartisland.ui.IslandText as Text
 import androidx.compose.runtime.Composable
@@ -140,7 +140,7 @@ private fun CallControlButton(
         CallActionRole.HangUp -> Triple(Color(0xFFE11D48), Color.White, Icons.Rounded.CallEnd)
         CallActionRole.Answer -> Triple(Color(settings.callColor), Color.White, Icons.Rounded.Call)
         CallActionRole.Mute -> toggleStyle(control.active, Icons.Rounded.MicOff, Icons.Rounded.Mic)
-        else -> toggleStyle(control.active, Icons.Rounded.VolumeUp, Icons.Rounded.VolumeUp)
+        else -> toggleStyle(control.active, Icons.AutoMirrored.Rounded.VolumeUp, Icons.AutoMirrored.Rounded.VolumeUp)
     }
     CircleActionButton(
         color = background,

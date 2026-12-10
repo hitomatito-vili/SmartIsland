@@ -80,7 +80,7 @@ import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.TheaterComedy
-import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.Work
 import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.AccessTime
@@ -717,7 +717,7 @@ internal fun ModeIcon(mode: ModeStatus, size: Dp) {
 
 private fun modeFallbackIcon(kind: ModeKind): ImageVector = when (kind) {
     ModeKind.Dnd -> Icons.Rounded.DoNotDisturbOn
-    ModeKind.TotalSilence -> Icons.Rounded.VolumeOff
+    ModeKind.TotalSilence -> Icons.AutoMirrored.Rounded.VolumeOff
     ModeKind.AlarmsOnly -> Icons.Rounded.Alarm
     ModeKind.Bedtime -> Icons.Rounded.Bedtime
     ModeKind.Driving -> Icons.Rounded.DirectionsCar

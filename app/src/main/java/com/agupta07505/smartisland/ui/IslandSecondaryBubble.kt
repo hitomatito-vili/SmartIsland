@@ -151,7 +151,7 @@ internal fun SecondaryBubble(
                 // Expanded and the card has siblings: this cutout is the picker button, so it shows
                 // three lines (a list) instead of repeating a card's own icon.
                 SiblingPickerLines(open = cb.currentSiblingPickerOpen)
-            } else if (secondary.secondaryNotification != null) {
+            } else {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

@@ -490,15 +490,13 @@ fun BackupRestoreSection(
                 Button(
                     onClick = {
                         val toRestore = pendingRestoreSettings
-                        if (toRestore != null) {
-                            scope.launch {
-                                repository.restoreSettings(toRestore)
-                                Toast.makeText(
-                                    context,
-                                    context.getString(R.string.toast_backup_restored_success),
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            }
+                        scope.launch {
+                            repository.restoreSettings(toRestore)
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.toast_backup_restored_success),
+                                Toast.LENGTH_LONG
+                            ).show()
                         }
                         showRestoreDialog = false
                         pendingRestoreJson = null

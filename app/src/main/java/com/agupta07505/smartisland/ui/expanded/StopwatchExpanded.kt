@@ -275,7 +275,7 @@ private fun StopwatchExpandedMiui(
                     .bounceClick {
                         // Clock does not record laps while the stopwatch is paused.
                         if (!isPaused) {
-                            if (lapAction?.pendingIntent != null && notification != null) {
+                            if (lapAction?.pendingIntent != null) {
                                 triggerAction(
                                     context,
                                     notification.packageName,
@@ -353,7 +353,7 @@ private fun StopwatchExpandedMiui(
                     .clip(CircleShape)
                     .background(Color(0xFF3F3F46))
                     .bounceClick {
-                        if (resetAction?.pendingIntent != null && notification != null) {
+                        if (resetAction?.pendingIntent != null) {
                             triggerAction(context, notification.packageName, resetAction.pendingIntent, resetAction.title, notification.contentIntent)
                         }
                         val repository = SmartIslandRepositories.notificationRepository(context)

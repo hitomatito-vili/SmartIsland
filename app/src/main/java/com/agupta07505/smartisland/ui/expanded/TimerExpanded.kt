@@ -354,7 +354,7 @@ private fun TimerExpandedMiui(
                     .clip(CircleShape)
                     .background(Color(0xFF27272A))
                     .bounceClick {
-                        if (stopAction?.pendingIntent != null && notification != null) {
+                        if (stopAction?.pendingIntent != null) {
                             triggerAction(context, notification.packageName, stopAction.pendingIntent, stopAction.title, notification.contentIntent)
                         }
                         val repository = SmartIslandRepositories.notificationRepository(context)

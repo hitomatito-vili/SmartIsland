@@ -53,8 +53,8 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Vibration
-import androidx.compose.material.icons.rounded.VolumeOff
-import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
@@ -408,9 +408,9 @@ internal fun UtilitiesContainer(settings: SmartIslandSettings, modifier: Modifie
             }
             UtilitySlider(
                 icon = when (ringer) {
-                    android.media.AudioManager.RINGER_MODE_SILENT -> Icons.Rounded.VolumeOff
+                    android.media.AudioManager.RINGER_MODE_SILENT -> Icons.AutoMirrored.Rounded.VolumeOff
                     android.media.AudioManager.RINGER_MODE_VIBRATE -> Icons.Rounded.Vibration
-                    else -> Icons.Rounded.VolumeUp
+                    else -> Icons.AutoMirrored.Rounded.VolumeUp
                 },
                 description = stringResource(R.string.utility_ringer),
                 read = { UtilityActions.volumeFraction(context) },
