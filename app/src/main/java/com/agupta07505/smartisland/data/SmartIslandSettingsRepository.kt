@@ -295,7 +295,10 @@ class SmartIslandSettingsRepository(private val context: Context) {
                 PackageManager.PERMISSION_GRANTED
         }
         val selfEnabled = withContext(Dispatchers.IO) { trySelfEnableAsSystemApp() }
-        withContext(Dispatchers.IO) { trySetOwnAppOps() }
+        withContext(Dispatchers.IO) {
+            trySetOwnAppOps()
+            disableShizukuProviderOnSystemInstall()
+        }
         editSafely {
             if (it[Keys.ViliSeeded] == true) return@editSafely
             if (games.isNotEmpty()) {
