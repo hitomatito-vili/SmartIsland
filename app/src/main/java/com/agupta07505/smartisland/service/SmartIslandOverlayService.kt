@@ -122,6 +122,12 @@ class SmartIslandOverlayService : Hilt_SmartIslandOverlayService() {
     private var transferSpeedMonitor: com.agupta07505.smartisland.util.TransferSpeedMonitor? = null
     private var faceUnlockWatcher: com.agupta07505.smartisland.util.FaceUnlockWatcher? = null
 
+    // vili fork: set once the framework biometric hook has spoken in this process;
+    // from then on the logcat watcher is redundant and stays stopped (see the
+    // receiver below and configureFaceUnlock).
+    private val biometricHookSeen = java.util.concurrent.atomic.AtomicBoolean(false)
+    private var biometricHookReceiverRegistered = false
+
     private val serviceScope = kotlinx.coroutines.CoroutineScope(
         SupervisorJob() +
             Dispatchers.Main.immediate +
@@ -236,9 +242,21 @@ class SmartIslandOverlayService : Hilt_SmartIslandOverlayService() {
         // The system log is readable via Shizuku, or directly when the ROM granted
         // READ_LOGS to this privileged install (vili fork, see SystemLogcat).
         val logReadable = shizuku || com.agupta07505.smartisland.util.SystemLogcat.hasReadLogs(this)
-        val logAvailable = on && logReadable
-        // app scans show up only in the system log, so they need log access
-        val appOn = effective.enabled && effective.appFaceIdEnabled && logReadable
+        // vili fork: precise events come from the framework biometric hook. The
+        // receiver permission is only ever granted to this platform-signed install,
+        // and on this ROM family the hook ships in the same build — so when it is
+        // held, the hook is trusted from the start and the logcat watcher never
+        // runs (no process, no log scraping). The log stays as the fallback for
+        // installs without the permission (upstream/Shizuku).
+        // logAvailable keeps its coordinator meaning — "precise events exist" — which
+        // is what selects the short LOG_WAIT scan timing.
+        val hookLive = biometricHookSeen.get()
+        val hookExpected = checkSelfPermission(
+            com.agupta07505.smartisland.util.BiometricEventMapping.RECEIVER_PERMISSION
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val preciseAvailable = hookLive || hookExpected || logReadable
+        val logAvailable = on && preciseAvailable
+        val appOn = effective.enabled && effective.appFaceIdEnabled && preciseAvailable
         faceUnlockCoordinator.configure(
             enabled = on,
             mode = com.agupta07505.smartisland.util.FaceUnlockMode.fromId(effective.faceUnlockMode),
@@ -247,8 +265,10 @@ class SmartIslandOverlayService : Hilt_SmartIslandOverlayService() {
             fingerprintEnabled = effective.fingerprintAnimationEnabled
         )
         val watcher = faceUnlockWatcher
-        if ((logAvailable || appOn) && watcher != null) watcher.start() else watcher?.stop()
-        val summary = "lockScreen=$on appFaceId=${effective.appFaceIdEnabled} fingerprint=${effective.fingerprintAnimationEnabled} shizuku=$shizuku appOn=$appOn " +
+        val logWanted = !hookLive && !hookExpected && logReadable &&
+            (on || (effective.enabled && effective.appFaceIdEnabled))
+        if (logWanted && watcher != null) watcher.start() else watcher?.stop()
+        val summary = "lockScreen=$on appFaceId=${effective.appFaceIdEnabled} fingerprint=${effective.fingerprintAnimationEnabled} shizuku=$shizuku appOn=$appOn hook=$hookLive/$hookExpected " +
             "watcherRunning=${watcher?.running == true} mode=${effective.faceUnlockMode}"
         if (summary != lastFaceUnlockConfig) {
             lastFaceUnlockConfig = summary
@@ -307,12 +327,85 @@ class SmartIslandOverlayService : Hilt_SmartIslandOverlayService() {
         }
     }
 
+    /**
+     * vili fork: typed biometric events from the ROM framework hook
+     * (AuthenticationStateListeners). Registration requires USE_BIOMETRIC_INTERNAL,
+     * which only this platform-signed install holds. The first event also stops the
+     * logcat watcher for good in this process: the hook is authoritative, and the
+     * log scrape only remains as the fallback for installs without it.
+     */
+    private val biometricHookReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            runCatchingLogged(TAG, "Biometric hook callback failed") {
+                if (destroyed || !::viewModel.isInitialized) return@runCatchingLogged
+                val event = com.agupta07505.smartisland.util.BiometricEventMapping.map(
+                    kind = intent.getStringExtra("kind"),
+                    sourceType = intent.getStringExtra("sourceType"),
+                    requestReason = intent.getIntExtra("requestReason", 0)
+                ) ?: return@runCatchingLogged
+                if (biometricHookSeen.compareAndSet(false, true)) {
+                    com.agupta07505.smartisland.util.AppLogRecorder.i(
+                        TAG, "Framework biometric hook live; stopping the logcat watcher"
+                    )
+                    faceUnlockWatcher?.stop()
+                }
+                serviceScope.launch { dispatchBiometricHookEvent(event) }
+            }
+        }
+    }
+
+    private fun dispatchBiometricHookEvent(
+        event: com.agupta07505.smartisland.util.BiometricAuthEvent
+    ) {
+        val power = getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        faceUnlockCoordinator.syncState(
+            screenOn = power?.isInteractive != false,
+            locked = keyguard?.isKeyguardLocked == true
+        )
+        val now = android.os.SystemClock.elapsedRealtime()
+        val coordinator = faceUnlockCoordinator
+        when (event.kind) {
+            com.agupta07505.smartisland.util.BiometricAuthKind.Started ->
+                coordinator.onLog(
+                    com.agupta07505.smartisland.util.FaceUnlockLogEvent.Start, now,
+                    strong = true, fromApp = event.fromApp
+                )
+            com.agupta07505.smartisland.util.BiometricAuthKind.Succeeded ->
+                if (event.isFace) {
+                    coordinator.onLog(
+                        com.agupta07505.smartisland.util.FaceUnlockLogEvent.Success, now,
+                        strong = true, fromApp = event.fromApp
+                    )
+                } else {
+                    coordinator.onUnlockType(
+                        com.agupta07505.smartisland.util.UnlockType.Fingerprint, now
+                    )
+                }
+            com.agupta07505.smartisland.util.BiometricAuthKind.Failed ->
+                if (event.isFace) {
+                    coordinator.onLog(
+                        com.agupta07505.smartisland.util.FaceUnlockLogEvent.Failure, now,
+                        strong = true, fromApp = event.fromApp
+                    )
+                }
+            com.agupta07505.smartisland.util.BiometricAuthKind.Ended ->
+                if (event.isFace) {
+                    coordinator.onLog(
+                        com.agupta07505.smartisland.util.FaceUnlockLogEvent.End, now,
+                        strong = true, fromApp = event.fromApp
+                    )
+                }
+        }
+    }
+
     // Fallback sync: check if keyguard locked state changed on window changes.
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         runCatchingLogged(TAG, "onAccessibilityEvent failed") {
             if (destroyed || !::viewModel.isInitialized) return@runCatchingLogged
-            // Content-change events arrive in the hundreds per second while any app draws (a playing video or music
-            // app, a scrolling list, this island's own animation).
+            // Content-change events are no longer subscribed to (see the service config):
+            // they arrived hundreds per second while any app draws. The keyguard check below
+            // rides on windows-changed/state-changed, which fire on lock, unlock and shade.
             val eventType = event?.eventType
             val nowMs = android.os.SystemClock.elapsedRealtime()
             if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
@@ -808,6 +901,33 @@ class SmartIslandOverlayService : Hilt_SmartIslandOverlayService() {
             screenStateReceiverRegistered = true
         }
 
+        // vili fork: framework biometric hook events (see biometricHookReceiver).
+        // The receiver permission restricts delivery to broadcasts sent by holders
+        // of USE_BIOMETRIC_INTERNAL — in practice only the biometric dispatcher.
+        runCatchingLogged(TAG, "registerReceiver biometricHookReceiver failed") {
+            val hookFilter = IntentFilter(
+                com.agupta07505.smartisland.util.BiometricEventMapping.ACTION
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(
+                    biometricHookReceiver,
+                    hookFilter,
+                    com.agupta07505.smartisland.util.BiometricEventMapping.RECEIVER_PERMISSION,
+                    null,
+                    Context.RECEIVER_NOT_EXPORTED
+                )
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                registerReceiver(
+                    biometricHookReceiver,
+                    hookFilter,
+                    com.agupta07505.smartisland.util.BiometricEventMapping.RECEIVER_PERMISSION,
+                    null
+                )
+            }
+            biometricHookReceiverRegistered = true
+        }
+
         runCatchingLogged(TAG, "registerTorchCallback failed") {
             val cameraManager = getSystemService(Context.CAMERA_SERVICE) as? android.hardware.camera2.CameraManager
             cameraManager?.registerTorchCallback(torchCallback, android.os.Handler(android.os.Looper.getMainLooper()))
@@ -1130,6 +1250,12 @@ class SmartIslandOverlayService : Hilt_SmartIslandOverlayService() {
                 unregisterReceiver(screenStateReceiver)
             }
             screenStateReceiverRegistered = false
+        }
+        if (biometricHookReceiverRegistered) {
+            runCatchingLogged(TAG, "unregisterReceiver biometricHookReceiver failed") {
+                unregisterReceiver(biometricHookReceiver)
+            }
+            biometricHookReceiverRegistered = false
         }
         if (torchCallbackRegistered) {
             runCatchingLogged(TAG, "unregisterTorchCallback failed") {
@@ -1846,39 +1972,21 @@ class SmartIslandOverlayService : Hilt_SmartIslandOverlayService() {
         }
         bridge.globalAction = { action -> runCatchingLogged(TAG, "Global action $action failed") { performGlobalAction(action) } ?: false }
         bridge.openIntentFloating = { intent ->
-            val settings = viewModel.settings.value
-            when (com.agupta07505.smartisland.model.floatingWindowRoute(settings.floatingWindowEnabled, settings.floatingWindowMode)) {
+            when (effectiveFloatingRoute()) {
                 com.agupta07505.smartisland.model.FloatingWindowRoute.Off -> false
                 com.agupta07505.smartisland.model.FloatingWindowRoute.System -> {
-                    runCatchingLogged(TAG, "Failed to open a page in a floating window") {
+                    val opened = runCatchingLogged(TAG, "Failed to open a page in a floating window") {
                         startActivity(Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK), systemFreeformBundle())
                         true
                     } ?: false
+                    // System freeform first; LMO only when the system launch itself failed.
+                    opened || openIntentInLmoFreeform(intent)
                 }
-                // LMO Freeform opens an activity by package and class, so the page's intent is resolved to its
-                // activity first.
-                com.agupta07505.smartisland.model.FloatingWindowRoute.Lmo -> {
-                    val lmo = com.agupta07505.smartisland.util.LmoFreeform
-                    val component = if (lmo.isInstalled(this)) {
-                        intent.component ?: runCatching {
-                            packageManager.resolveActivity(intent, 0)?.activityInfo?.let { android.content.ComponentName(it.packageName, it.name) }
-                        }.getOrNull()
-                    } else null
-                    if (component == null) {
-                        false
-                    } else {
-                        runCatchingLogged(TAG, "Failed to ask LMO Freeform for a page") {
-                            sendBroadcast(lmo.startIntent(component))
-                            true
-                        } ?: false
-                    }
-                }
+                com.agupta07505.smartisland.model.FloatingWindowRoute.Lmo -> openIntentInLmoFreeform(intent)
             }
         }
         bridge.openFloating = { packageName ->
-            val settings = viewModel.settings.value
-            val route = com.agupta07505.smartisland.model.floatingWindowRoute(settings.floatingWindowEnabled, settings.floatingWindowMode)
-            if (route == com.agupta07505.smartisland.model.FloatingWindowRoute.Off) {
+            if (effectiveFloatingRoute() == com.agupta07505.smartisland.model.FloatingWindowRoute.Off) {
                 false
             } else {
                 openAppInFloatingWindow(packageName)
@@ -1902,15 +2010,38 @@ class SmartIslandOverlayService : Hilt_SmartIslandOverlayService() {
         viewModel.collapse()
     }
 
-    private fun openAppInFloatingWindow(packageName: String) {
+    /**
+     * vili fork: on this ROM the floating window is the system's own freeform, always —
+     * it is the better-built window (stock bounds, drag, snap) and needs none of the
+     * move-the-task-to-a-virtual-display machinery the LMO route carries. The LMO
+     * engine stays reachable only off-system, or here as a fallback when the system
+     * launch itself fails (see the call sites).
+     */
+    private fun effectiveFloatingRoute(): com.agupta07505.smartisland.model.FloatingWindowRoute {
         val settings = viewModel.settings.value
-        val launched = when (com.agupta07505.smartisland.model.floatingWindowRoute(settings.floatingWindowEnabled, settings.floatingWindowMode)) {
+        val route = com.agupta07505.smartisland.model.floatingWindowRoute(
+            settings.floatingWindowEnabled, settings.floatingWindowMode
+        )
+        return if (route == com.agupta07505.smartisland.model.FloatingWindowRoute.Lmo &&
+            com.agupta07505.smartisland.util.RomSystemInstall.isSystemInstall(this)
+        ) {
+            com.agupta07505.smartisland.model.FloatingWindowRoute.System
+        } else {
+            route
+        }
+    }
+
+    private fun openAppInFloatingWindow(packageName: String) {
+        val launched = when (effectiveFloatingRoute()) {
             com.agupta07505.smartisland.model.FloatingWindowRoute.Off -> {
                 Toast.makeText(this, getString(R.string.shortcut_floating_window_off), Toast.LENGTH_SHORT).show()
                 false
             }
             com.agupta07505.smartisland.model.FloatingWindowRoute.Lmo -> openPackageInLmoFreeform(packageName)
-            com.agupta07505.smartisland.model.FloatingWindowRoute.System -> openPackageInSystemFreeform(packageName)
+            com.agupta07505.smartisland.model.FloatingWindowRoute.System ->
+                openPackageInSystemFreeform(packageName) ||
+                    (com.agupta07505.smartisland.util.LmoFreeform.isInstalled(this) &&
+                        openPackageInLmoFreeform(packageName))
         }
         if (launched) notificationRepository.removeNotificationsForPackage(packageName)
         viewModel.collapse()
@@ -1927,6 +2058,27 @@ class SmartIslandOverlayService : Hilt_SmartIslandOverlayService() {
             startActivity(launchIntent, systemFreeformBundle())
         } != null
         return started
+    }
+
+    /**
+     * LMO Freeform opens an activity by package and class, so the page's intent is resolved
+     * to its activity first. Extracted from the utility bridge so the system route can
+     * fall back to it when the system launch fails.
+     */
+    private fun openIntentInLmoFreeform(intent: Intent): Boolean {
+        val lmo = com.agupta07505.smartisland.util.LmoFreeform
+        val component = if (lmo.isInstalled(this)) {
+            intent.component ?: runCatching {
+                packageManager.resolveActivity(intent, 0)?.activityInfo?.let {
+                    android.content.ComponentName(it.packageName, it.name)
+                }
+            }.getOrNull()
+        } else null
+        if (component == null) return false
+        return runCatchingLogged(TAG, "Failed to ask LMO Freeform for a page") {
+            sendBroadcast(lmo.startIntent(component))
+            true
+        } ?: false
     }
 
     private fun openPackageInLmoFreeform(packageName: String): Boolean {
@@ -1989,17 +2141,16 @@ class SmartIslandOverlayService : Hilt_SmartIslandOverlayService() {
 
     private fun openCurrentNotificationInFloatingWindow() {
         // Floating window off in settings: the handle is already gone, and the Floating window swipe action does nothing.
-        val route = com.agupta07505.smartisland.model.floatingWindowRoute(
-            viewModel.settings.value.floatingWindowEnabled,
-            viewModel.settings.value.floatingWindowMode
-        )
+        val route = effectiveFloatingRoute()
         if (route == com.agupta07505.smartisland.model.FloatingWindowRoute.Off) return
         // The card on screen: selectedIndex indexes the island's own list (filtered, priority-ordered), not the raw repository list.
         val notification = viewModel.currentShownNotification()
         if (notification != null) {
             val launched = when (route) {
                 com.agupta07505.smartisland.model.FloatingWindowRoute.Lmo -> openInLmoFreeform(notification)
-                else -> openInSystemFreeform(notification)
+                else -> openInSystemFreeform(notification) ||
+                    (com.agupta07505.smartisland.util.LmoFreeform.isInstalled(this) &&
+                        openInLmoFreeform(notification))
             }
             // Only an ordinary alert is consumed by opening it. Cancelling a running timer,
             // recorder, call or download notification would kill its buttons.
@@ -2065,12 +2216,15 @@ class SmartIslandOverlayService : Hilt_SmartIslandOverlayService() {
     }
 
     // vili fork: prefer the local privileged listings (REAL_GET_TASKS + DisplayManager);
-    // Shizuku shell parsing remains the fallback for normal installs.
+    // Shizuku shell parsing remains the fallback for normal installs only — a system
+    // install never spawns a shell to list tasks/displays (the local listings are
+    // exactly what the ROM allowlist grants REAL_GET_TASKS for).
     private suspend fun lmoTasks(): List<com.agupta07505.smartisland.util.LmoFreeform.TaskInfo> {
         val lmo = com.agupta07505.smartisland.util.LmoFreeform
         if (lmo.hasRealGetTasks(this)) {
             return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { lmo.localTasks(this@SmartIslandOverlayService) }
         }
+        if (com.agupta07505.smartisland.util.RomSystemInstall.isSystemInstall(this)) return emptyList()
         val out = com.agupta07505.smartisland.util.ShizukuManager.runShellForOutput(lmo.LIST_TASKS_COMMAND).getOrDefault("")
         return lmo.parseTasks(out)
     }
@@ -2080,6 +2234,7 @@ class SmartIslandOverlayService : Hilt_SmartIslandOverlayService() {
         if (lmo.hasRealGetTasks(this)) {
             return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { lmo.localDisplayIds(this@SmartIslandOverlayService, pkg) }
         }
+        if (com.agupta07505.smartisland.util.RomSystemInstall.isSystemInstall(this)) return emptySet()
         val out = com.agupta07505.smartisland.util.ShizukuManager.runShellForOutput(lmo.LIST_DISPLAYS_COMMAND).getOrDefault("")
         return lmo.parseDisplayIds(out, pkg)
     }
@@ -2092,7 +2247,9 @@ class SmartIslandOverlayService : Hilt_SmartIslandOverlayService() {
         }
         val pending = notification.contentIntent
         val canMoveTask = pending != null &&
-            (com.agupta07505.smartisland.util.ShizukuManager.hasPermission() || lmo.hasRealGetTasks(this))
+            (lmo.hasRealGetTasks(this) ||
+                (!com.agupta07505.smartisland.util.RomSystemInstall.isSystemInstall(this) &&
+                    com.agupta07505.smartisland.util.ShizukuManager.hasPermission()))
         if (!canMoveTask) return openInLmoFallback(notification)
         // Task snapshot first, so the chat's task can be told apart from tasks the app already had.
         serviceScope.launch {
@@ -2115,15 +2272,21 @@ class SmartIslandOverlayService : Hilt_SmartIslandOverlayService() {
             }
             // The chat is on screen full size from here until LMO takes the task, so find the new task as fast
             // as possible: poll back to back (no fixed 250 ms wait first) for up to LMO_TASK_POLL_WINDOW_MS.
+            // The wait backs off (30→60→120→240 ms): the task normally appears within the first
+            // polls, and a flat 30 ms loop burned ~100 task listings in the worst case.
             var task: com.agupta07505.smartisland.util.LmoFreeform.TaskInfo? = null
             var pollsUsed = 0
+            var nextPollDelayMs = LMO_TASK_POLL_MS
             val pollDeadline = android.os.SystemClock.elapsedRealtime() + LMO_TASK_POLL_WINDOW_MS
             while (task == null && (pollsUsed == 0 || android.os.SystemClock.elapsedRealtime() < pollDeadline)) {
                 pollsUsed++
                 val after = lmoTasks()
                 task = lmo.pickTask(after, before, notification.packageName)
                     ?.takeIf { it.taskId !in before }
-                if (task == null) kotlinx.coroutines.delay(LMO_TASK_POLL_MS)
+                if (task == null) {
+                    kotlinx.coroutines.delay(nextPollDelayMs)
+                    nextPollDelayMs = minOf(nextPollDelayMs * 2, LMO_TASK_POLL_MAX_MS)
+                }
             }
             // No new task appeared: the app reused one it had, so take its front-most task.
             if (task == null) {
@@ -2156,11 +2319,15 @@ class SmartIslandOverlayService : Hilt_SmartIslandOverlayService() {
             sendBroadcast(lmo.startIntent(component))
         } ?: return false
         var displayId: Int? = null
+        var nextPollDelayMs = LMO_TASK_POLL_MS
         val deadline = android.os.SystemClock.elapsedRealtime() + LMO_DISPLAY_WAIT_MS
         while (displayId == null && android.os.SystemClock.elapsedRealtime() < deadline) {
             val ids = lmoDisplayIds(pkg)
             displayId = (ids - knownDisplays).maxOrNull()
-            if (displayId == null) kotlinx.coroutines.delay(LMO_TASK_POLL_MS)
+            if (displayId == null) {
+                kotlinx.coroutines.delay(nextPollDelayMs)
+                nextPollDelayMs = minOf(nextPollDelayMs * 2, LMO_TASK_POLL_MAX_MS)
+            }
         }
         if (displayId == null) {
             return false
@@ -2180,8 +2347,14 @@ class SmartIslandOverlayService : Hilt_SmartIslandOverlayService() {
         // Did Android honour the display? A new task of this app on display 0 means it did not.
         kotlinx.coroutines.delay(500)
         // Per-task display ids only exist in the shell listing; the local listing has none.
-        val displays = if (lmo.hasRealGetTasks(this)) emptyMap()
-            else lmo.taskDisplays(shizuku.runShellForOutput(lmo.LIST_TASKS_COMMAND).getOrDefault(""))
+        // On a system install the shell listing is not consulted at all (see lmoTasks).
+        val displays = if (lmo.hasRealGetTasks(this) ||
+            com.agupta07505.smartisland.util.RomSystemInstall.isSystemInstall(this)
+        ) {
+            emptyMap()
+        } else {
+            lmo.taskDisplays(shizuku.runShellForOutput(lmo.LIST_TASKS_COMMAND).getOrDefault(""))
+        }
         val tasks = lmoTasks().filter { it.packageName == pkg }
         val misplaced = tasks.filter { it.taskId !in before && displays[it.taskId] == 0 }.maxByOrNull { it.taskId }
         if (misplaced != null) {
@@ -2258,6 +2431,7 @@ class SmartIslandOverlayService : Hilt_SmartIslandOverlayService() {
         private const val TAG = "SmartIslandOverlayService"
         private const val LMO_TASK_POLL_WINDOW_MS = 3_000L
         private const val LMO_TASK_POLL_MS = 30L
+        private const val LMO_TASK_POLL_MAX_MS = 240L
         private const val LMO_DISPLAY_WAIT_MS = 2_000L
         private const val NOTIFICATION_ID = 8105
         private const val SILENT_BACK_DELAY_MS = 300L
