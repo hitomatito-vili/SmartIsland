@@ -22,7 +22,9 @@ class ShizukuRuntimePermissionsTest {
     @Test
     fun neverGrantsLocationOrVpn() {
         val all = ShizukuManager.runtimePermissionCommands("com.example").joinToString(" ")
-        ShizukuManager.OPTIONAL_PERMISSIONS.forEach { assertFalse(all.contains(it)) }
+        assertFalse(all.contains("android.permission.ACCESS_FINE_LOCATION"))
+        assertFalse(all.contains("android.permission.ACCESS_COARSE_LOCATION"))
+        assertFalse(all.contains("android.permission.ACCESS_BACKGROUND_LOCATION"))
         assertFalse(all.contains("VPN", ignoreCase = true))
     }
 }

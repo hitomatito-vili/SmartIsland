@@ -12,15 +12,13 @@ import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.TetheringManager
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
+import java.util.concurrent.Executor
 
 object HotspotUtil {
-    /** Shell commands that start and stop Wi-Fi tethering on Android 11+. */
-    internal const val START_COMMAND = "service call tethering 4 null s16 random"
-    internal const val STOP_COMMAND = "service call tethering 5 s16 random"
-
     /**
      * Reads the platform's own flag when the ROM allows it, otherwise goes by the island's Hotspot card that the
      * notification listener shows while the hotspot's notification is up.
@@ -37,11 +35,49 @@ object HotspotUtil {
         }.getOrDefault(false)
     }
 
-    /** Blocking: call it off the main thread. */
-    suspend fun toggleWithShizuku(context: Context) {
-        val command = if (isOn(context)) STOP_COMMAND else START_COMMAND
-        ShizukuManager.runShellForOutput(command)
+    /**
+     * vili fork: toggles tethering through the public TetheringManager API, which
+     * the service gates on TETHER_PRIVILEGED — granted to this platform-signed
+     * install by the ROM allowlist, so no shell is needed. True when the request
+     * was accepted (start errors arrive asynchronously on the callback and only
+     * log); false when there is no tethering service or the binder refused, so
+     * the caller can fall back to Shizuku / the hotspot Settings page.
+     */
+    fun toggleLocal(context: Context): Boolean {
+        val app = context.applicationContext
+        val manager = app.getSystemService(TetheringManager::class.java) ?: return false
+        val executor = Executor { command -> command.run() }
+        val request = TetheringManager.TetheringRequest
+            .Builder(TetheringManager.TETHERING_WIFI)
+            .build()
+        return runCatchingLogged(TAG, "Local hotspot toggle failed") {
+            if (isOn(app)) {
+                // Public overload: stopTethering(int) is @SystemApi and breaks the
+                // Gradle build against the public android.jar (Soong tolerates it
+                // via platform_apis, upstream builds do not).
+                manager.stopTethering(
+                    request,
+                    executor,
+                    object : TetheringManager.StopTetheringCallback {},
+                )
+            } else {
+                manager.startTethering(
+                    request,
+                    executor,
+                    object : TetheringManager.StartTetheringCallback {
+                        override fun onTetheringStarted() = Unit
+
+                        override fun onTetheringFailed(error: Int) {
+                            android.util.Log.w(TAG, "Local hotspot start failed (error $error)")
+                        }
+                    },
+                )
+            }
+            true
+        } ?: false
     }
+
+    private const val TAG = "HotspotUtil"
 
     fun parseDeviceCount(title: String?, text: String?): Int {
         val fullText = "${title.orEmpty()} ${text.orEmpty()}"

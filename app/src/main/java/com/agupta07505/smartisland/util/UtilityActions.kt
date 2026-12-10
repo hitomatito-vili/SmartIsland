@@ -7,9 +7,12 @@
 
 package com.agupta07505.smartisland.util
 
+import android.Manifest
 import android.accessibilityservice.AccessibilityService
 import android.app.ActivityManager
+import android.app.UiModeManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.bluetooth.BluetoothManager
 import android.content.Intent
 import android.content.res.Resources
@@ -26,6 +29,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.telephony.SubscriptionManager
+import android.telephony.TelephonyManager
 import android.widget.Toast
 import com.agupta07505.smartisland.R
 import com.agupta07505.smartisland.data.LaunchableApp
@@ -133,8 +137,24 @@ object UtilityActions {
         (context.applicationContext.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter?.isEnabled == true
     }.getOrDefault(false)
 
+    @Suppress("DEPRECATION")
     private fun toggleBluetooth(context: Context) {
-        if (shizukuUsable(context, ShizukuMethodCheck.Method.Shell)) {
+        // vili fork: BluetoothAdapter.enable()/disable() are deprecated for regular
+        // apps but exempt system apps, which this privileged install is — the local
+        // binder call replaces the `svc bluetooth` shell entirely on the ROM.
+        val app = context.applicationContext
+        val adapter = runCatching {
+            (app.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+        }.getOrNull()
+        if (adapter != null) {
+            val done = runCatching {
+                if (bluetoothEnabled(app)) adapter.disable() else adapter.enable()
+            }.getOrDefault(false)
+            if (done) return
+        }
+        if (!RomSystemInstall.isSystemInstall(app) &&
+            shizukuUsable(context, ShizukuMethodCheck.Method.Shell)
+        ) {
             val verb = if (bluetoothEnabled(context)) "disable" else "enable"
             shell("svc bluetooth $verb || cmd bluetooth_manager $verb")
         } else {
@@ -145,8 +165,28 @@ object UtilityActions {
     fun airplaneModeEnabled(context: Context): Boolean =
         runCatching { Settings.Global.getInt(context.applicationContext.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1 }.getOrDefault(false)
 
+    /** vili fork: true only on a privileged install; gates the direct-settings writes below. */
+    private fun hasWriteSecureSettings(context: Context): Boolean =
+        context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) ==
+            PackageManager.PERMISSION_GRANTED
+
+    private fun hasPermission(context: Context, permission: String): Boolean =
+        context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
     private fun toggleAirplane(context: Context) {
-        if (shizukuUsable(context, ShizukuMethodCheck.Method.Shell)) {
+        // vili fork: a privileged install writes the global setting directly; the
+        // connectivity service observes it and toggles the radios itself.
+        val app = context.applicationContext
+        if (hasWriteSecureSettings(app)) {
+            val value = if (airplaneModeEnabled(app)) 0 else 1
+            if (runCatching {
+                    Settings.Global.putInt(app.contentResolver, Settings.Global.AIRPLANE_MODE_ON, value)
+                }.getOrDefault(false)
+            ) {
+                return
+            }
+        }
+        if (shellFallbackUsable(context, ShizukuMethodCheck.Method.Shell)) {
             val on = !airplaneModeEnabled(context)
             val verb = if (on) "enable" else "disable"
             val value = if (on) 1 else 0
@@ -176,7 +216,20 @@ object UtilityActions {
             android.content.res.Configuration.UI_MODE_NIGHT_YES
 
     private fun toggleDarkMode(context: Context) {
-        if (shizukuUsable(context, ShizukuMethodCheck.Method.Shell)) {
+        // vili fork: UiModeManagerService gates setNightMode on MODIFY_DAY_NIGHT_MODE,
+        // which the ROM allowlist grants this platform-signed install.
+        val app = context.applicationContext
+        if (hasPermission(app, Manifest.permission.MODIFY_DAY_NIGHT_MODE)) {
+            val uiMode = app.getSystemService(UiModeManager::class.java)
+            val done = runCatching {
+                uiMode?.setNightMode(
+                    if (darkModeEnabled(app)) UiModeManager.MODE_NIGHT_NO else UiModeManager.MODE_NIGHT_YES
+                )
+                uiMode != null
+            }.getOrDefault(false)
+            if (done) return
+        }
+        if (shellFallbackUsable(context, ShizukuMethodCheck.Method.Shell)) {
             shell("cmd uimode night ${if (darkModeEnabled(context)) "no" else "yes"}")
         } else {
             startFirst(context, listOf(Intent(Settings.ACTION_DISPLAY_SETTINGS)))
@@ -187,7 +240,19 @@ object UtilityActions {
         runCatching { (context.applicationContext.getSystemService(Context.POWER_SERVICE) as PowerManager).isPowerSaveMode }.getOrDefault(false)
 
     private fun toggleBatterySaver(context: Context) {
-        if (shizukuUsable(context, ShizukuMethodCheck.Method.Shell)) {
+        // vili fork: same setting the shell wrote, written directly under
+        // WRITE_SECURE_SETTINGS; PowerManagerService observes it and applies saver.
+        val app = context.applicationContext
+        if (hasWriteSecureSettings(app)) {
+            val value = if (batterySaverEnabled(app)) 0 else 1
+            if (runCatching {
+                    Settings.Global.putInt(app.contentResolver, "low_power", value)
+                }.getOrDefault(false)
+            ) {
+                return
+            }
+        }
+        if (shellFallbackUsable(context, ShizukuMethodCheck.Method.Shell)) {
             shell("settings put global low_power ${if (batterySaverEnabled(context)) 0 else 1}")
         } else {
             startFirst(context, listOf(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)))
@@ -305,10 +370,16 @@ object UtilityActions {
         }
     }
 
-    private fun shizukuReady(): Boolean = ShizukuManager.isBinderAvailable() && ShizukuManager.hasPermission()
-
     private fun shizukuUsable(context: Context, method: ShizukuMethodCheck.Method): Boolean =
         ShizukuMethodCheck.usable(context, method)
+
+    /**
+     * vili fork: shell fallbacks exist for normal installs only. On the ROM install
+     * every utility above already went local first; if that failed, the system
+     * Settings page is the right destination — never a spawned shell.
+     */
+    private fun shellFallbackUsable(context: Context, method: ShizukuMethodCheck.Method): Boolean =
+        !RomSystemInstall.isSystemInstall(context.applicationContext) && shizukuUsable(context, method)
 
     private fun shell(command: String) {
         scope.launch { ShizukuManager.runShellForOutput(command) }
@@ -323,7 +394,11 @@ object UtilityActions {
         val enable = !wm.isWifiEnabled
         when {
             Build.VERSION.SDK_INT < Build.VERSION_CODES.Q -> runCatching { wm.isWifiEnabled = enable }
-            shizukuUsable(context, ShizukuMethodCheck.Method.WifiData) -> shell(if (enable) "svc wifi enable" else "svc wifi disable")
+            // vili fork: with NETWORK_SETTINGS held this is the privileged path (no
+            // confirmation dialog, works in airplane mode); a false return means the
+            // service refused, so fall through to the shell/panel below.
+            runCatching { wm.setWifiEnabled(enable) }.getOrDefault(false) -> Unit
+            shellFallbackUsable(context, ShizukuMethodCheck.Method.WifiData) -> shell(if (enable) "svc wifi enable" else "svc wifi disable")
             else -> openPanel(context, Settings.Panel.ACTION_WIFI, Settings.ACTION_WIFI_SETTINGS)
         }
     }
@@ -341,7 +416,19 @@ object UtilityActions {
     }
 
     private fun toggleMobileData(context: Context) {
-        if (shizukuUsable(context, ShizukuMethodCheck.Method.WifiData)) {
+        // vili fork: setDataEnabled is gated on MODIFY_PHONE_STATE, granted by the
+        // ROM allowlist to this platform-signed install.
+        val app = context.applicationContext
+        if (hasPermission(app, Manifest.permission.MODIFY_PHONE_STATE)) {
+            val telephony = app.getSystemService(TelephonyManager::class.java)
+            @Suppress("DEPRECATION")
+            val done = runCatching {
+                telephony?.setDataEnabled(!mobileDataEnabled(app))
+                telephony != null
+            }.getOrDefault(false)
+            if (done) return
+        }
+        if (shellFallbackUsable(context, ShizukuMethodCheck.Method.WifiData)) {
             val verb = if (mobileDataEnabled(context)) "disable" else "enable"
             // `svc data` is tried first; the telephony service's own command is the fallback on ROMs where it does nothing.
             shell("svc data $verb || cmd phone data $verb")
@@ -379,7 +466,14 @@ object UtilityActions {
                 }
             }
             runCatching { context.cacheDir.listFiles()?.forEach { it.deleteRecursively() } }
-            if (shizukuUsable(context, ShizukuMethodCheck.Method.TrimCache)) ShizukuManager.runShellForOutput("pm trim-caches 999G")
+            // vili fork: no trimCaches API exists on this platform and the framework
+            // frees other apps' caches under pressure on its own, so the shell trim
+            // only remains for non-system installs.
+            if (!RomSystemInstall.isSystemInstall(context) &&
+                shizukuUsable(context, ShizukuMethodCheck.Method.TrimCache)
+            ) {
+                ShizukuManager.runShellForOutput("pm trim-caches 999G")
+            }
             main.post { toast(context, R.string.utility_cache_cleared) }
         }
         UtilityBridge.collapse?.invoke()
@@ -404,7 +498,13 @@ object UtilityActions {
     }
 
     private fun toggleScreenRecord(context: Context) {
-        if (!shizukuUsable(context, ShizukuMethodCheck.Method.ScreenRecorder)) {
+        // vili fork: driving the `screenrecord` shell binary is scraping per-command
+        // state from a process we do not own; on a system install this falls through
+        // to the QS tile hint below instead (a consent-free local recorder would need
+        // a SurfaceControl mirror the platform APIs do not offer to apps).
+        if (RomSystemInstall.isSystemInstall(context) ||
+            !shizukuUsable(context, ShizukuMethodCheck.Method.ScreenRecorder)
+        ) {
             UtilityBridge.collapse?.invoke()
             main.postDelayed({
                 if (UtilityBridge.globalAction?.invoke(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS) == true) {
@@ -430,11 +530,19 @@ object UtilityActions {
     }
 
     private fun toggleHotspot(context: Context) {
-        if (shizukuReady() && ShizukuMethodCheck.works(context, ShizukuMethodCheck.Method.Hotspot)) {
-            scope.launch { HotspotUtil.toggleWithShizuku(context) }
-        } else {
-            HotspotUtil.openHotspotSettings(context, floating = true)
+        // vili fork: TetheringManager under TETHER_PRIVILEGED first; the binder calls
+        // may block briefly, so they run on the IO scope like the shell path did.
+        val app = context.applicationContext
+        if (hasPermission(app, Manifest.permission.TETHER_PRIVILEGED)) {
+            scope.launch {
+                if (!HotspotUtil.toggleLocal(app)) {
+                    main.post { HotspotUtil.openHotspotSettings(app, floating = true) }
+                }
+            }
+            UtilityBridge.collapse?.invoke()
+            return
         }
+        HotspotUtil.openHotspotSettings(context, floating = true)
         UtilityBridge.collapse?.invoke()
     }
 

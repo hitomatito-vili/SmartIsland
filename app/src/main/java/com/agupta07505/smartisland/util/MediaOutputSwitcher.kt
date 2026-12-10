@@ -57,10 +57,15 @@ object MediaOutputSwitcher {
             } == true
             if (sent) return Used.SystemDialog
         }
-        val command = broadcastCommand(packageName) ?: systemBroadcastCommand()
-        if (ShizukuManager.hasPermission()) {
-            val out = ShizukuManager.runShellForOutput(command).getOrNull()
-            if (out != null && broadcastSucceeded(out)) return Used.SystemDialog
+        // vili fork: on a system install the shell broadcast (and parsing its output
+        // text for success) is gone — the direct broadcast above reaches SystemUI's
+        // receiver, which package visibility (QUERY_ALL_PACKAGES) lets us resolve.
+        if (!RomSystemInstall.isSystemInstall(context)) {
+            val command = broadcastCommand(packageName) ?: systemBroadcastCommand()
+            if (ShizukuManager.hasPermission()) {
+                val out = ShizukuManager.runShellForOutput(command).getOrNull()
+                if (out != null && broadcastSucceeded(out)) return Used.SystemDialog
+            }
         }
         return if (openFallback(context)) Used.Panel else Used.Nothing
     }

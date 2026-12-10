@@ -18,10 +18,15 @@ import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.util.LruCache
 import androidx.core.graphics.drawable.toBitmap
 import com.agupta07505.smartisland.model.NotificationMedia
+import java.io.File
+import java.io.FileInputStream
 import java.nio.ByteBuffer
+import java.nio.file.Files
+import java.nio.file.attribute.BasicFileAttributes
 import kotlin.math.max
 
 /**
@@ -121,12 +126,108 @@ class NotificationMediaReader(private val context: Context) {
         loadUri(uri, mime, shadeText, stickerHint)?.let { return it }
         // The fast read for the card stops here; the late-picture job comes back with the fallbacks.
         if (!allowFallbacks) return null
+        // vili fork: on a system install the folder fallback walks the media folders
+        // directly under MANAGE_EXTERNAL_STORAGE (seeded locally); no shell involved.
+        // The `content read` shell trick has no local equivalent (it borrows the shell
+        // uid past provider grants), so provider-owned URIs simply degrade here.
+        if (RomSystemInstall.isSystemInstall(context)) {
+            return loadFromAppFolderLocal(packageName, postedAtMs, shadeText, stickerHint)
+        }
         if (!ShizukuManager.hasPermission()) {
             AppLogRecorder.w(TAG, "Picture fallbacks skipped for $packageName: Shizuku is not available")
             return null
         }
         loadViaShell(uri, mime, shadeText, stickerHint)?.let { return it }
         return loadFromAppFolder(packageName, postedAtMs, shadeText, stickerHint)
+    }
+
+    /**
+     * vili fork: local version of [loadFromAppFolder] for a system install. Walks the
+     * same roots with [File] (the seed allows MANAGE_EXTERNAL_STORAGE for this appop)
+     * and feeds the same `modified|accessed|changed|path` listing into
+     * [PictureFolderPick], so the choice logic — including its tests — is unchanged.
+     */
+    private fun loadFromAppFolderLocal(
+        packageName: String, postedAtMs: Long, shadeText: String, stickerHint: Boolean = false
+    ): NotificationMedia? {
+        if (packageName.isBlank()) return null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            !Environment.isExternalStorageManager()
+        ) {
+            AppLogRecorder.w(TAG, "Local folder fallback skipped for $packageName: all-files access not allowed")
+            return null
+        }
+        val sticker = stickerHint || shadeText.contains("sticker", ignoreCase = true)
+        val roots = buildList {
+            add("/storage/emulated/0/Android/media/$packageName")
+            add("/storage/emulated/0/Android/data/$packageName/files")
+            add("/storage/emulated/0/Android/data/$packageName/cache")
+            if (packageName == "com.whatsapp") add("/storage/emulated/0/WhatsApp")
+            if (packageName == "com.whatsapp.w4b") add("/storage/emulated/0/WhatsApp Business")
+        }
+        val ageMinutes = ((System.currentTimeMillis() - postedAtMs) / 60_000L).coerceIn(0L, 120L) + 3L
+        val nowMs = System.currentTimeMillis()
+        val listing = StringBuilder()
+        var listed = 0
+        val imageExtensions = setOf("jpg", "jpeg", "png", "webp", "gif")
+        for (rootPath in roots) {
+            if (listed >= MAX_LOCAL_CANDIDATES) break
+            val root = File(rootPath)
+            if (!root.isDirectory) continue
+            runCatching {
+                root.walkTopDown()
+                    .maxDepth(MAX_LOCAL_DEPTH)
+                    .onError { }
+                    // takeWhile actually stops the walk at the cap; a guard inside
+                    // forEach would still traverse the whole tree (return@forEach
+                    // only skips the element), defeating the consumption bound.
+                    .takeWhile { listed < MAX_LOCAL_CANDIDATES }
+                    .forEach { file ->
+                        if (!file.isFile) return@forEach
+                        val size = file.length()
+                        val path = file.absolutePath
+                        if (sticker) {
+                            if (size <= 0L || !path.contains("sticker", ignoreCase = true)) return@forEach
+                        } else {
+                            if (size <= 2_048L) return@forEach
+                            if (file.extension.lowercase() !in imageExtensions) return@forEach
+                            val modifiedMs = file.lastModified()
+                            if (modifiedMs <= 0L || nowMs - modifiedMs > ageMinutes * 60_000L) return@forEach
+                        }
+                        val modifiedMs = file.lastModified()
+                        val accessedMs = runCatching {
+                            Files.readAttributes(file.toPath(), BasicFileAttributes::class.java)
+                                .lastAccessTime().toMillis()
+                        }.getOrDefault(modifiedMs)
+                        listing.append(modifiedMs / 1000L).append('|')
+                            .append(accessedMs / 1000L).append('|')
+                            .append(modifiedMs / 1000L).append('|')
+                            .append(path).append('\n')
+                        listed++
+                    }
+            }
+        }
+        val newest = PictureFolderPick.pick(listing.toString(), postedAtMs, sticker)
+        if (newest == null) {
+            AppLogRecorder.w(
+                TAG,
+                "Local folder fallback found no recent ${if (sticker) "sticker" else "picture"} " +
+                    "for $packageName ($listed files listed)"
+            )
+            return null
+        }
+        val bytes = runCatching {
+            FileInputStream(newest.path).use { readLimited(it) }
+        }.getOrNull() ?: run {
+            AppLogRecorder.w(TAG, "Local folder fallback could not read ${newest.path}")
+            return null
+        }
+        return decode(bytes, sticker || newest.path.contains("sticker", ignoreCase = true))
+            ?.also { AppLogRecorder.i(TAG, "Picture for $packageName read locally from its media folder (sticker=$sticker)") }
+            ?: run {
+                AppLogRecorder.w(TAG, "Local folder fallback opened ${bytes.size} bytes but could not decode them")
+                null
+            }
     }
 
     private fun loadViaShell(uri: Uri, mime: String?, shadeText: String, stickerHint: Boolean = false): NotificationMedia? {
@@ -269,5 +370,7 @@ class NotificationMediaReader(private val context: Context) {
         const val MAX_MEDIA = 4
         const val MAX_BYTES = 4 * 1024 * 1024
         const val MAX_SIDE = 1024
+        const val MAX_LOCAL_CANDIDATES = 2048
+        const val MAX_LOCAL_DEPTH = 6
     }
 }
