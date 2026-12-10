@@ -53,7 +53,7 @@ class NotificationMediaReader(private val context: Context) {
     /** True when the notification carries a picture link, a big picture, or only a picture label as text (see PictureRetryPlan). */
     fun expectsPicture(notification: Notification, shadeText: String): Boolean {
         val extras = notification.extras ?: return false
-        val hasLink = runCatching { extras.getParcelableArray(Notification.EXTRA_MESSAGES) }.getOrNull()
+        val hasLink = runCatching { extras.parcelableArrayCompat(Notification.EXTRA_MESSAGES) }.getOrNull()
             ?.filterIsInstance<Bundle>()?.takeLast(MAX_MESSAGES_LOOKED_AT)
             ?.any { b ->
                 val mime = runCatching { b.getString(MESSAGE_TYPE) }.getOrNull()
@@ -69,7 +69,7 @@ class NotificationMediaReader(private val context: Context) {
     private fun readMessages(
         key: String, extras: Bundle, shadeText: String, packageName: String, postedAtMs: Long, allowFallbacks: Boolean
     ): List<NotificationMedia> {
-        val bundles = runCatching { extras.getParcelableArray(Notification.EXTRA_MESSAGES) }.getOrNull()
+        val bundles = runCatching { extras.parcelableArrayCompat(Notification.EXTRA_MESSAGES) }.getOrNull()
             ?.filterIsInstance<Bundle>()
             ?: return emptyList()
         val result = mutableListOf<NotificationMedia>()
@@ -177,7 +177,9 @@ class NotificationMediaReader(private val context: Context) {
             runCatching {
                 root.walkTopDown()
                     .maxDepth(MAX_LOCAL_DEPTH)
-                    .onError { }
+                    // Platform stdlib (Kotlin 2.2): the walk failure hook is
+                    // onFail; onError only exists in the desktop/Gradle stdlib.
+                    .onFail { _, _ -> }
                     // takeWhile actually stops the walk at the cap; a guard inside
                     // forEach would still traverse the whole tree (return@forEach
                     // only skips the element), defeating the consumption bound.
@@ -196,7 +198,12 @@ class NotificationMediaReader(private val context: Context) {
                         }
                         val modifiedMs = file.lastModified()
                         val accessedMs = runCatching {
-                            Files.readAttributes(file.toPath(), BasicFileAttributes::class.java)
+                            // File.toPath() is a stdlib-jdk7 extension absent from
+                            // the Android platform stdlib; Paths.get is core API 26+.
+                            Files.readAttributes(
+                                java.nio.file.Paths.get(file.absolutePath),
+                                BasicFileAttributes::class.java,
+                            )
                                 .lastAccessTime().toMillis()
                         }.getOrDefault(modifiedMs)
                         listing.append(modifiedMs / 1000L).append('|')
@@ -308,7 +315,7 @@ class NotificationMediaReader(private val context: Context) {
         cache.get(cacheKey)?.let { return it }
         val icons = mutableListOf<Icon>()
         val picture: Bitmap? = runCatching {
-            when (val raw = extras.get(Notification.EXTRA_PICTURE)) {
+            when (val raw = extras.parcelableCompat(Notification.EXTRA_PICTURE)) {
                 is Bitmap -> raw
                 is Icon -> { icons += raw; raw.loadDrawable(context)?.toBitmap() }
                 else -> null
