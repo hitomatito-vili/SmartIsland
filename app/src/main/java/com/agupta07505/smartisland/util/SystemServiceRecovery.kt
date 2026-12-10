@@ -7,6 +7,7 @@
 
 package com.agupta07505.smartisland.util
 
+import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
@@ -34,6 +35,7 @@ object SystemServiceRecovery {
     fun requestRecovery(context: Context) {
         runCatchingLogged(TAG, "System-service recovery failed") {
             val appContext = context.applicationContext
+            reassertStrippedService(appContext)
             requestNotificationListenerRebind(appContext)
 
             if (!SmartIslandOverlayService.isSystemConnected &&
@@ -41,6 +43,53 @@ object SystemServiceRecovery {
                 accessibilityRefreshAttempted.compareAndSet(false, true)
             ) {
                 refreshAccessibilityComponent(appContext)
+            }
+        }
+    }
+
+    /**
+     * vili fork: on a privileged install we hold WRITE_SECURE_SETTINGS, so a service
+     * the system stripped from secure settings can be written back instead of only
+     * rebound. Guarded both ways: only when the *other* service is connected (the
+     * feature is clearly still wanted) — a user who turned a service off in system
+     * Settings while the island runs is not fought on every resume. Boot/OTA
+     * re-assertion lives in SmartIslandSettingsRepository.ensureLocalSetup.
+     */
+    private fun reassertStrippedService(context: Context) {
+        if (context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val resolver = context.contentResolver
+        val pkg = context.packageName
+        if (SmartIslandOverlayService.isSystemConnected &&
+            !SmartIslandNotificationListenerService.isSystemConnected &&
+            !isNotificationListenerPermissionGranted(context)
+        ) {
+            val listenerComponent =
+                "$pkg/com.agupta07505.smartisland.service.SmartIslandNotificationListenerService"
+            runCatchingLogged(TAG, "Re-asserting notification listener failed") {
+                Settings.Secure.putString(
+                    resolver,
+                    "enabled_notification_listeners",
+                    ShizukuManager.getMergedNotificationListeners(context, listenerComponent),
+                )
+            }
+        }
+        if (SmartIslandNotificationListenerService.isSystemConnected &&
+            !SmartIslandOverlayService.isSystemConnected &&
+            !isAccessibilityPermissionGranted(context)
+        ) {
+            val accessibilityComponent =
+                "$pkg/com.agupta07505.smartisland.service.SmartIslandOverlayService"
+            runCatchingLogged(TAG, "Re-asserting accessibility service failed") {
+                Settings.Secure.putString(
+                    resolver,
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                    ShizukuManager.getMergedAccessibilityServices(context, accessibilityComponent),
+                )
+                Settings.Secure.putInt(resolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
             }
         }
     }

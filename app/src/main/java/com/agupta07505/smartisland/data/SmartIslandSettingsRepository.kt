@@ -8,9 +8,11 @@
 package com.agupta07505.smartisland.data
 
 import android.Manifest
+import android.app.AppOpsManager
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.os.Process
 import android.provider.Settings
 import android.util.Log
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
@@ -35,6 +37,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import com.agupta07505.smartisland.util.AnimationSpeed
 import com.agupta07505.smartisland.util.MergeStyle
+import com.agupta07505.smartisland.util.RomSystemInstall
 import com.agupta07505.smartisland.util.ShizukuManager
 import com.agupta07505.smartisland.util.runCatchingLogged
 
@@ -292,6 +295,7 @@ class SmartIslandSettingsRepository(private val context: Context) {
                 PackageManager.PERMISSION_GRANTED
         }
         val selfEnabled = withContext(Dispatchers.IO) { trySelfEnableAsSystemApp() }
+        withContext(Dispatchers.IO) { trySetOwnAppOps() }
         editSafely {
             if (it[Keys.ViliSeeded] == true) return@editSafely
             if (games.isNotEmpty()) {
@@ -361,6 +365,78 @@ class SmartIslandSettingsRepository(private val context: Context) {
             resolver, "enabled_notification_listeners",
         ).orEmpty().contains("SmartIslandNotificationListenerService")
         return accessibilityOn && listenerOn
+    }
+
+    /**
+     * vili fork: re-asserts the whole local setup (secure-settings entries plus our
+     * own app ops) without Shizuku. Idempotent; called on BOOT_COMPLETED /
+     * MY_PACKAGE_REPLACED so an OTA that stripped a service gets repaired on the
+     * next boot instead of staying broken until the app is opened. On a normal
+     * install both guards fail silently and nothing changes.
+     */
+    suspend fun ensureLocalSetup() {
+        withContext(Dispatchers.IO) {
+            runCatchingLogged(TAG, "vili setup: local re-assert failed") {
+                trySelfEnableAsSystemApp()
+                trySetOwnAppOps()
+                disableShizukuProviderOnSystemInstall()
+                true
+            }
+        }
+    }
+
+    /**
+     * vili fork: the bundled Shizuku client provider stays exported in the manifest
+     * for normal installs, but on the ROM install nothing may use a shell — disable
+     * the component so the client API (and its shell surface) is unreachable.
+     * Idempotent; component state persists across reboots.
+     */
+    private fun disableShizukuProviderOnSystemInstall() {
+        if (!RomSystemInstall.isSystemInstall(context)) return
+        runCatchingLogged(TAG, "vili setup: could not disable the Shizuku provider") {
+            context.packageManager.setComponentEnabledSetting(
+                android.content.ComponentName(
+                    context.packageName, "rikka.shizuku.ShizukuProvider"
+                ),
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                PackageManager.DONT_KILL_APP
+            )
+        }
+    }
+
+    /**
+     * vili fork: the local equivalent of the `appops set … allow` lines of the
+     * Shizuku setup (ShizukuManager.setupCommands). Needs MANAGE_APP_OPS_MODES,
+     * which only a platform-signed install holds; each op fails soft on its own.
+     * Setting the modes explicitly matters when an op was left IGNORED by an
+     * earlier install: canWrite/canDrawOverlays only fall back to the granted
+     * permission while the op is still MODE_DEFAULT.
+     */
+    private fun trySetOwnAppOps() {
+        if (context.checkSelfPermission(Manifest.permission.MANAGE_APP_OPS_MODES) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val appOps = context.getSystemService(AppOpsManager::class.java) ?: return
+        val uid = Process.myUid()
+        val pkg = context.packageName
+        listOf(
+            AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW,
+            AppOpsManager.OPSTR_WRITE_SETTINGS,
+            AppOpsManager.OPSTR_POST_NOTIFICATION,
+            AppOpsManager.OPSTR_GET_USAGE_STATS,
+            AppOpsManager.OPSTR_RECEIVE_SENSITIVE_NOTIFICATIONS,
+            AppOpsManager.OPSTR_BIND_ACCESSIBILITY_SERVICE,
+            AppOpsManager.OPSTR_ACCESS_RESTRICTED_SETTINGS,
+            AppOpsManager.OPSTR_MANAGE_EXTERNAL_STORAGE,
+            AppOpsManager.OPSTR_RUN_IN_BACKGROUND,
+            AppOpsManager.OPSTR_RUN_ANY_IN_BACKGROUND,
+        ).forEach { op ->
+            runCatchingLogged(TAG, "vili setup: could not allow appop $op") {
+                appOps.setMode(op, uid, pkg, AppOpsManager.MODE_ALLOWED)
+            }
+        }
     }
 
     val settings: Flow<SmartIslandSettings> = context.smartIslandDataStore.data

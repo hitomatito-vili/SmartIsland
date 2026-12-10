@@ -10,6 +10,7 @@ package com.agupta07505.smartisland.receiver
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.provider.Settings
 import com.agupta07505.smartisland.data.SmartIslandSettingsRepository
 import com.agupta07505.smartisland.util.ShizukuManager
 import com.agupta07505.smartisland.util.runCatchingLogged
@@ -43,8 +44,26 @@ class AutostartReceiver : Hilt_AutostartReceiver() {
                         "Failed handling autostart broadcast"
                     ) {
                         val settings = settingsRepository.settings.first()
-                        if (settings.enabled && ShizukuManager.hasPermission()) {
-                            ShizukuManager.reapplySavedSetup(context)
+                        if (settings.enabled) {
+                            // vili fork: privileged installs re-assert their setup locally
+                            // (secure settings + own app ops); a no-op anywhere else. The
+                            // Shizuku shell setup is only reapplied off-system: on the ROM
+                            // the local setup above is authoritative and no shell runs.
+                            // Boot/package-replaced re-assert unconditionally (OTA repair);
+                            // on USER_PRESENT only when at least one service is still
+                            // enabled in secure settings, mirroring SystemServiceRecovery,
+                            // so a manual opt-out in system Settings is not fought on
+                            // every unlock.
+                            val reinstall = action == Intent.ACTION_BOOT_COMPLETED ||
+                                action == Intent.ACTION_MY_PACKAGE_REPLACED
+                            if (reinstall || eitherServiceEnabled(context)) {
+                                settingsRepository.ensureLocalSetup()
+                            }
+                            if (!com.agupta07505.smartisland.util.RomSystemInstall.isSystemInstall(context) &&
+                                ShizukuManager.hasPermission()
+                            ) {
+                                ShizukuManager.reapplySavedSetup(context)
+                            }
                         }
                     }
                 } finally {
@@ -54,5 +73,17 @@ class AutostartReceiver : Hilt_AutostartReceiver() {
                 }
             }
         }
+    }
+
+    private fun eitherServiceEnabled(context: Context): Boolean {
+        val resolver = context.contentResolver
+        val accessibility = Settings.Secure.getString(
+            resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+        ).orEmpty()
+        val listeners = Settings.Secure.getString(
+            resolver, "enabled_notification_listeners",
+        ).orEmpty()
+        return accessibility.contains("SmartIslandOverlayService") ||
+            listeners.contains("SmartIslandNotificationListenerService")
     }
 }

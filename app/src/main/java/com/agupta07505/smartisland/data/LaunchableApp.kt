@@ -7,10 +7,12 @@
 
 package com.agupta07505.smartisland.data
 
+import android.Manifest
 import android.app.AppOpsManager
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Process
 
 data class LaunchableApp(
@@ -51,6 +53,14 @@ object AppShortcutProvider {
     }
 
     fun hasUsageAccess(context: Context): Boolean {
+        // The ROM grants the permission and leaves the op at MODE_DEFAULT, which
+        // UsageStatsService accepts as permission-backed access. Checking only the
+        // op would wrongly send the user to the usage-access Settings screen.
+        if (context.checkSelfPermission(Manifest.permission.PACKAGE_USAGE_STATS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return true
+        }
         return runCatching {
             val appOps = context.getSystemService(AppOpsManager::class.java) ?: return false
             val mode = appOps.checkOpNoThrow(
