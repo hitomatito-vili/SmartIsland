@@ -20,7 +20,14 @@ android_app {
     certificate: "platform",
     privileged: true,
     system_ext_specific: true,
-    min_sdk_version: "26",
+    // ROM-only build (system_ext on API 37): minSdk 36 covers every API the
+    // bundled libraries reference (AtomicReference.compareAndSet, List.of,
+    // Math.clamp, String.isBlank), which R8 otherwise leaves un-backported.
+    // The standalone Gradle build keeps minSdk 26 for upstream compatibility.
+    min_sdk_version: "36",
+    optimize: {
+        proguard_flags_files: ["proguard-rom.flags"],
+    },
     kotlincflags: ["-Xjvm-default=all"],
     plugins: ["dagger2-compiler"],
     static_libs: [

@@ -1,0 +1,6 @@
+# ROM (Soong) R8 rules. The Gradle build uses proguard-rules.pro instead;
+# keep the Shizuku rule below in sync in both files.
+# moe.shizuku.server.* only exists in the Shizuku server process, never in
+# the client AAR: the Rikka client references it through Binder stubs that
+# are guarded by ShizukuManager.hasPermission() before use.
+-dontwarn moe.shizuku.server.**

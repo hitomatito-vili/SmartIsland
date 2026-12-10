@@ -51,3 +51,8 @@
 # R8's optimizer miscompiles the very large IslandOverlayView composable (dex VerifyError:
 # "type Float unexpected as arg to if-eqz/if-nez"). Keep shrinking/obfuscation, skip optimization.
 -dontoptimize
+
+# moe.shizuku.server.* only exists in the Shizuku server process, never in the
+# client AAR; guarded by ShizukuManager.hasPermission() before use.
+# Keep in sync with proguard-rom.flags (Soong ROM build).
+-dontwarn moe.shizuku.server.**
