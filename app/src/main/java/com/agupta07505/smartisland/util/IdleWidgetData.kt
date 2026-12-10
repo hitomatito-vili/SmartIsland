@@ -348,7 +348,10 @@ private const val CALENDAR_POLL_MS = 60_000L
 
 
 private const val USAGE_SAVE_EVERY = 15
-private const val MODE_POLL_MS = 5000L
+// Backup check behind the interruption-filter broadcasts above: a mode switch can keep the
+// same filter, so this catches what no broadcast announces. 15 s is plenty for an idle-pill
+// label and costs a third of the binder reads of the old 5 s cadence.
+private const val MODE_POLL_MS = 15_000L
 
 private fun readBattery(context: Context, data: IdleWidgetData, intent: Intent) {
     val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)

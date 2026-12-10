@@ -13,6 +13,10 @@ import com.agupta07505.smartisland.data.SmartIslandSettings
 import com.agupta07505.smartisland.model.IslandMode
 import com.agupta07505.smartisland.model.IslandNotification
 
+/** vili fork: true while any card in the stack is music that is actually playing. */
+internal fun anyMusicPlaying(notifications: List<IslandNotification>): Boolean =
+    notifications.any { it.mode == IslandMode.Music && it.mediaIsPlaying }
+
 /**
  * Auto-hide of the collapsed pill: any change of cards or selection counts as a touch, and when the pill stays
  * collapsed for the configured time with auto-hide on, [IslandInteractionState.isAutoHidden] turns on.
@@ -33,9 +37,10 @@ internal fun AutoHideEffects(
     // vili fork: playing music keeps the pill visible. Media reposts keep the same
     // notification key, so the key-change reset above never fires during playback
     // and the timeout hid the pill 5s into a song; playing music is a live card the
-    // user is listening to, not an idle alert.
-    val musicPlaying = notifications.getOrNull(selectedIndex)
-        ?.takeIf { it.mode == IslandMode.Music }?.mediaIsPlaying == true
+    // user is listening to, not an idle alert. Any playing music card counts, not
+    // only the selected one: paging to another card (or a new alert taking the
+    // selection) must not hide the pill while music keeps sounding underneath.
+    val musicPlaying = anyMusicPlaying(notifications)
 
     LaunchedEffect(expanded, settings.autoHidePill, settings.autoHideTimeoutSeconds, ui.userInteractionTimestamp, ui.widgetIslandOpen, musicPlaying) {
         // An open widget island has its own close timer: the pill underneath stays until the island is gone.

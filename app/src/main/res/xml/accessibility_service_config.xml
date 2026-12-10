@@ -5,8 +5,13 @@
   Licensed under the GNU GPL v3 License
   Do not remove or alter this notice. - Per GPL-3.0 Section 4 & Section 5
 -->
+<!-- typeWindowContentChanged is deliberately NOT subscribed: the system delivers it
+     hundreds of times per second while any app draws (video, scrolling, typing), and the
+     only consumer was the 1s-throttled keyguard poll in onAccessibilityEvent. Lock/unlock
+     and shade changes arrive as windowsChanged/windowStateChanged already, which that same
+     handler checks unthrottled, so dropping the subscription loses no detection. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeWindowsChanged"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowsChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows|flagRequestFilterKeyEvents"
     android:canRequestFilterKeyEvents="true"

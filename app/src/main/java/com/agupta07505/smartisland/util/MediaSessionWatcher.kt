@@ -152,6 +152,11 @@ class MediaSessionWatcher(
                 controller.registerCallback(callback, handler)
             }
             watched[token] = w
+            // vili fork: report the state the session already is in. Steady playback
+            // fires no callbacks, so without this the card keeps whatever the
+            // notification-post read said — often a stale "paused" from the post
+            // race — and the pill auto-hides mid-song on that wrong flag.
+            scheduleReport(w)
         }
     }
 

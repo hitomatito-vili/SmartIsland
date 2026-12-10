@@ -13,7 +13,9 @@ import android.os.SystemClock
 
 /** Diagnostic only, and only while the in-app log records. */
 object MainThreadWatchdog {
-    private const val CHECK_INTERVAL_MS = 50L
+    // 100 ms still samples a 250 ms stall at least twice; the old 50 ms cadence only
+    // bought finer stall timestamps while log recording ran.
+    private const val CHECK_INTERVAL_MS = 100L
     private const val STALL_MS = 250L
     private const val STACK_FRAMES = 30
 

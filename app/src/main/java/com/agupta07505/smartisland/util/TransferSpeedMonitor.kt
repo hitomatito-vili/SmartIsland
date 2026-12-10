@@ -139,6 +139,18 @@ class TransferSpeedMonitor(
         var lastTx = TrafficStats.getTotalTxBytes()
         var lastAt = SystemClock.elapsedRealtime()
         while (true) {
+            // Feature switched off in Settings: sleep long between checks instead of
+            // sampling every second for a monitor that is not allowed to watch.
+            // Baselines resync on wake so enabling it later sees no phantom burst.
+            if (!enabled()) {
+                tracker.reset()
+                clearCard()
+                delay(DISABLED_POLL_MS)
+                lastRx = TrafficStats.getTotalRxBytes()
+                lastTx = TrafficStats.getTotalTxBytes()
+                lastAt = SystemClock.elapsedRealtime()
+                continue
+            }
             delay(SAMPLE_MS)
             val now = SystemClock.elapsedRealtime()
             val rx = TrafficStats.getTotalRxBytes()
@@ -225,6 +237,7 @@ class TransferSpeedMonitor(
         const val KEY_UPLOAD = "system_net_upload"
         private const val SAMPLE_MS = 1_000L
         private const val IDLE_EXTRA_MS = 2_000L
+        private const val DISABLED_POLL_MS = 10_000L
         private const val POST_EVERY_MS = 2_000L
     }
 }
